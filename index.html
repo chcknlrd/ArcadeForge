@@ -1,215 +1,1874 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ArcadeForge — Multi-File Game Runner</title>
-  <link rel="stylesheet" href="./css/styles.css" />
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ArcadeForge — Multi-File Web Game IDE &amp; Runner</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --bg-panel: #121826;
+    --bg-elev: #1a2234;
+    --bg-hover: #232d45;
+    --border: #27324a;
+    --text: #e6edf3;
+    --text-dim: #8b9bb4;
+    --accent: #38bdf8;
+    --accent-2: #a78bfa;
+    --green: #34d399;
+    --amber: #fbbf24;
+    --red: #f87171;
+    --radius: 10px;
+    --font-ui: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--font-ui); overflow: hidden; }
+  button, input, select, textarea { font-family: inherit; color: inherit; }
+  button { cursor: pointer; border: none; background: transparent; }
+
+  .hidden { display: none !important; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 13px; border-radius: 8px; font-size: 13px; font-weight: 600;
+    background: var(--bg-elev); color: var(--text); border: 1px solid var(--border);
+    transition: background .15s, border-color .15s, transform .1s;
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--bg-hover); border-color: #3b4b6e; }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary { background: linear-gradient(135deg, #0ea5e9, #6366f1); border-color: transparent; color: #fff; }
+  .btn-primary:hover { filter: brightness(1.1); background: linear-gradient(135deg, #0ea5e9, #6366f1); }
+  .btn-green { background: #059669; border-color: transparent; color: #fff; }
+  .btn-green:hover { background: #10b981; }
+  .btn-danger { color: var(--red); border-color: rgba(248,113,113,0.3); }
+  .btn-danger:hover { background: rgba(248,113,113,0.12); border-color: var(--red); }
+  .btn-sm { padding: 4px 9px; font-size: 12px; border-radius: 6px; }
+  .btn-icon { padding: 6px; border-radius: 6px; background: transparent; border: 1px solid transparent; color: var(--text-dim); }
+  .btn-icon:hover { background: var(--bg-hover); color: var(--text); }
+
+  /* ==================== LIBRARY VIEW ==================== */
+  #libraryView {
+    height: 100vh; display: flex; flex-direction: column; position: relative;
+  }
+  .lib-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 16px 28px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .brand {
+    display: flex; align-items: center; gap: 12px;
+  }
+  .brand-logo {
+    width: 38px; height: 38px; border-radius: 10px;
+    background: linear-gradient(135deg, #38bdf8, #8b5cf6);
+    display: grid; place-items: center; font-weight: 900; font-size: 18px; color: #fff;
+    box-shadow: 0 0 20px rgba(56,189,248,0.28);
+  }
+  .brand h1 { font-size: 19px; letter-spacing: -0.3px; }
+  .brand p { font-size: 12px; color: var(--text-dim); }
+  .lib-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+  .lib-body {
+    flex: 1; overflow-y: auto; padding: 28px;
+  }
+  .lib-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 20px; max-width: 1360px; margin: 0 auto;
+  }
+  .game-card {
+    background: var(--bg-panel); border: 1px solid var(--border); border-radius: 14px;
+    overflow: hidden; display: flex; flex-direction: column;
+    transition: transform .15s, border-color .15s, box-shadow .15s;
+  }
+  .game-card:hover { transform: translateY(-3px); border-color: #41557a; box-shadow: 0 12px 30px rgba(0,0,0,0.35); }
+  .card-banner {
+    height: 112px; padding: 16px; display: flex; align-items: flex-end; justify-content: space-between;
+    background: radial-gradient(circle at top right, rgba(56,189,248,0.25), transparent 60%),
+                linear-gradient(135deg, #161f33, #0f1624);
+    border-bottom: 1px solid var(--border);
+  }
+  .card-badge {
+    font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+    background: rgba(56,189,248,0.15); color: var(--accent); border: 1px solid rgba(56,189,248,0.3);
+  }
+  .card-body { padding: 16px; flex: 1; display: flex; flex-direction: column; gap: 8px; }
+  .card-title { font-size: 16px; font-weight: 700; }
+  .card-desc { font-size: 13px; color: var(--text-dim); line-height: 1.45; flex: 1; }
+  .card-meta { font-size: 11px; color: var(--text-dim); display: flex; justify-content: space-between; margin-top: 6px; }
+  .card-footer {
+    padding: 12px 16px; background: rgba(0,0,0,0.2); border-top: 1px solid var(--border);
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  }
+
+  /* Drag overlay */
+  .drop-overlay {
+    position: absolute; inset: 0; z-index: 100;
+    background: rgba(11, 15, 23, 0.88); backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center;
+    border: 3px dashed var(--accent); margin: 16px; border-radius: 18px;
+    pointer-events: none;
+  }
+  .drop-overlay-inner { text-align: center; }
+  .drop-overlay-inner h2 { font-size: 24px; color: var(--accent); margin-bottom: 8px; }
+  .drop-overlay-inner p { color: var(--text-dim); font-size: 14px; }
+
+  /* ==================== STUDIO VIEW ==================== */
+  #studioView { height: 100vh; display: flex; flex-direction: column; }
+  .studio-header {
+    height: 54px; padding: 0 14px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .studio-left, .studio-right { display: flex; align-items: center; gap: 8px; }
+  #gameTitleInput {
+    background: transparent; border: 1px solid transparent; border-radius: 6px;
+    padding: 4px 8px; font-size: 15px; font-weight: 700; width: 200px;
+  }
+  #gameTitleInput:hover, #gameTitleInput:focus { background: var(--bg-elev); border-color: var(--border); outline: none; }
+
+  .studio-main {
+    flex: 1; display: grid; grid-template-columns: 230px 1fr 1.1fr; min-height: 0;
+  }
+  @media (max-width: 1024px) {
+    .studio-main { grid-template-columns: 190px 1fr 1fr; }
+  }
+
+  /* File Explorer */
+  .explorer {
+    background: var(--bg-panel); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; min-height: 0; position: relative;
+  }
+  .explorer.drag-over { outline: 2px dashed var(--accent); outline-offset: -4px; background: rgba(56,189,248,0.06); }
+  .pane-header {
+    height: 38px; padding: 0 10px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.6px; text-transform: uppercase; color: var(--text-dim);
+  }
+  .file-list { flex: 1; overflow-y: auto; padding: 6px; }
+  .file-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 6px 8px; border-radius: 6px; font-size: 13px; cursor: pointer;
+    color: var(--text-dim); user-select: none;
+  }
+  .file-item:hover { background: var(--bg-elev); color: var(--text); }
+  .file-item.active { background: rgba(56,189,248,0.14); color: var(--accent); font-weight: 600; }
+  .file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; font-family: var(--font-mono); font-size: 12px; }
+  .file-actions { display: none; gap: 2px; }
+  .file-item:hover .file-actions { display: flex; }
+
+  /* Editor Pane */
+  .editor-pane {
+    display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border);
+    background: #0d121d;
+  }
+  .editor-tabs {
+    height: 38px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 12px;
+    font-size: 12px; font-family: var(--font-mono);
+  }
+  .editor-wrap { flex: 1; display: flex; min-height: 0; position: relative; overflow: hidden; }
+  .line-numbers {
+    width: 46px; padding: 12px 8px 12px 0; text-align: right;
+    background: #0b1019; color: #4e5d78; font-family: var(--font-mono); font-size: 13px; line-height: 1.55;
+    user-select: none; overflow: hidden; border-right: 1px solid #1b2436;
+  }
+  #codeEditor {
+    flex: 1; padding: 12px; background: transparent; border: none; resize: none; outline: none;
+    color: #e6edf3; font-family: var(--font-mono); font-size: 13px; line-height: 1.55;
+    white-space: pre; overflow: auto; tab-size: 2;
+  }
+  .asset-preview {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 14px; padding: 24px; color: var(--text-dim); overflow: auto;
+  }
+  .asset-preview img { max-width: 90%; max-height: 320px; border-radius: 8px; border: 1px solid var(--border); image-rendering: pixelated; }
+
+  /* Runner Pane */
+  .runner-pane { display: flex; flex-direction: column; min-height: 0; background: #090c12; }
+  .runner-toolbar {
+    height: 38px; padding: 0 10px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .runner-stage {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    padding: 10px; position: relative; min-height: 0; overflow: hidden;
+    background: radial-gradient(circle at center, #131a29 0%, #080b11 100%);
+  }
+  #gameFrame {
+    width: 100%; height: 100%; border: 1px solid var(--border); border-radius: 8px;
+    background: #000; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+  }
+  #gameFrame.preset-16-9 { aspect-ratio: 16 / 9; width: auto; height: auto; max-width: 100%; max-height: 100%; width: 100%; }
+  #gameFrame.preset-4-3 { aspect-ratio: 4 / 3; max-width: 100%; max-height: 100%; width: auto; height: 100%; }
+  #gameFrame.preset-mobile { width: 360px; height: 640px; max-width: 100%; max-height: 100%; }
+
+  .fps-pill {
+    font-family: var(--font-mono); font-size: 11px; padding: 2px 7px; border-radius: 999px;
+    background: rgba(52,211,153,0.12); color: var(--green); border: 1px solid rgba(52,211,153,0.28);
+  }
+
+  /* On-Screen Gamepad */
+  .gamepad-bar {
+    padding: 10px 18px; background: #101624; border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 16px; user-select: none;
+  }
+  .dpad { display: grid; grid-template-columns: repeat(3, 38px); grid-template-rows: repeat(3, 34px); gap: 4px; }
+  .gp-btn {
+    background: var(--bg-elev); border: 1px solid var(--border); border-radius: 8px;
+    display: grid; place-items: center; font-weight: 700; font-size: 12px; color: var(--text);
+  }
+  .gp-btn:active, .gp-btn.pressed { background: var(--accent); color: #05101c; border-color: var(--accent); }
+  .ab-btns { display: flex; gap: 10px; align-items: center; }
+  .ab-btn { width: 52px; height: 52px; border-radius: 50%; font-size: 14px; }
+
+  /* Console */
+  .console-pane {
+    height: 160px; background: #0b0f17; border-top: 1px solid var(--border);
+    display: flex; flex-direction: column;
+  }
+  .console-pane.collapsed { height: 32px; }
+  .console-header {
+    height: 32px; padding: 0 10px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 700; color: var(--text-dim);
+    cursor: pointer;
+  }
+  .console-logs {
+    flex: 1; overflow-y: auto; padding: 6px 10px; font-family: var(--font-mono); font-size: 12px;
+  }
+  .log-line { padding: 2px 0; border-bottom: 1px solid rgba(255,255,255,0.03); white-space: pre-wrap; word-break: break-word; }
+  .log-warn { color: var(--amber); }
+  .log-error { color: var(--red); }
+  .log-sys { color: var(--accent); }
+
+  /* Modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.65); backdrop-filter: blur(4px);
+    display: flex; align-items: center; justify-content: center; z-index: 200;
+  }
+  .modal {
+    width: 440px; max-width: 92vw; background: var(--bg-panel); border: 1px solid var(--border);
+    border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 14px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+  }
+  .modal h3 { font-size: 17px; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 12px; color: var(--text-dim); font-weight: 600; }
+  .field input, .field select, .field textarea {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 9px 11px; font-size: 13px; outline: none;
+  }
+  .field input:focus, .field select:focus { border-color: var(--accent); }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+
+  /* Play Mode Fullscreen */
+  #studioView.play-mode .explorer,
+  #studioView.play-mode .editor-pane { display: none; }
+  #studioView.play-mode .studio-main { grid-template-columns: 1fr; }
+
+  /* Toast */
+  #toast {
+    position: fixed; bottom: 20px; right: 20px; z-index: 300;
+    background: var(--bg-elev); color: var(--text); border: 1px solid var(--accent);
+    padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 600;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.5); opacity: 0; pointer-events: none;
+    transition: opacity .2s, transform .2s; transform: translateY(8px);
+  }
+  #toast.show { opacity: 1; transform: translateY(0); }
+</style>
 </head>
 <body>
-  <!-- Hidden native file pickers (Mac Finder / Windows Explorer) -->
-  <input id="quick-files-input" type="file" multiple hidden />
-  <input id="quick-folder-input" type="file" webkitdirectory directory multiple hidden />
-  <input id="project-files-input" type="file" multiple hidden />
-  <input id="project-folder-input" type="file" webkitdirectory directory multiple hidden />
-  <input id="import-json-input" type="file" accept=".json,application/json" hidden />
 
-  <!-- Drag & Drop Overlay -->
-  <div id="drop-overlay" class="drop-overlay hidden">
-    <div class="drop-overlay-card">
-      <div class="drop-icon">📂</div>
-      <h2>Drop Game Files or Folder</h2>
-      <p id="drop-overlay-hint">Release to load and run your game immediately</p>
-    </div>
-  </div>
-
-  <!-- Top Navigation Bar -->
-  <header class="topbar">
-    <div class="topbar-left">
-      <button id="btn-home" class="brand" title="Back to Game Library">
-        <span class="brand-logo">▶</span>
-        <span class="brand-name">ArcadeForge</span>
-      </button>
-      <div id="active-project-bar" class="active-project-bar hidden">
-        <span class="divider">/</span>
-        <input id="project-title-input" class="project-title-input" type="text" value="" aria-label="Game name" />
+<!-- ==================== LIBRARY VIEW ==================== -->
+<div id="libraryView">
+  <header class="lib-header">
+    <div class="brand">
+      <div class="brand-logo">AF</div>
+      <div>
+        <h1>ArcadeForge</h1>
+        <p>Multi-File Web Game IDE, Virtual FS &amp; Runner</p>
       </div>
     </div>
-
-    <div class="topbar-center">
-      <div id="mode-switcher" class="segmented-control hidden">
-        <button id="btn-mode-play" class="seg-btn active">Play</button>
-        <button id="btn-mode-studio" class="seg-btn">Studio</button>
-      </div>
-    </div>
-
-    <div class="topbar-right">
-      <button id="btn-quick-files" class="btn btn-primary" title="Open Finder to select game files and run immediately">
-        📄 Open Files &amp; Run
-      </button>
-      <button id="btn-quick-folder" class="btn btn-accent" title="Open Finder to select a game folder and run immediately">
-        📁 Open Folder &amp; Run
-      </button>
+    <div class="lib-actions">
+      <button class="btn btn-green" id="btnLibRunZip">&#9654; Run .zip</button>
+      <button class="btn btn-primary" id="btnNewGame">+ New Game</button>
+      <button class="btn" id="btnLibImportZip">Import .zip Game</button>
+      <button class="btn" id="btnLibImportJson">Import .json</button>
+      <input type="file" id="inputLibRunZip" accept=".zip" class="hidden" />
+      <input type="file" id="inputLibZip" accept=".zip" class="hidden" />
+      <input type="file" id="inputLibJson" accept=".json" class="hidden" />
     </div>
   </header>
 
-  <!-- VIEW 1: LIBRARY VIEW -->
-  <main id="library-view" class="library-view">
-    <section class="library-header">
-      <div>
-        <h1>Game Library</h1>
-        <p class="subtitle">Select files or a folder from your Mac to play immediately, or open a saved game below.</p>
-      </div>
-      <div class="library-actions">
-        <button id="btn-new-empty" class="btn btn-secondary">+ New Blank Game</button>
-        <button id="btn-import-json" class="btn btn-secondary">Import .json</button>
-      </div>
-    </section>
-
-    <!-- Empty State -->
-    <section id="empty-state" class="empty-state hidden">
-      <div class="empty-card">
-        <div class="empty-glyph">🎮</div>
-        <h2>No Games Saved Yet</h2>
-        <p>
-          Click a button below to open Finder on your Mac, select your game files (HTML, JS, CSS, images, audio, JSON) or an entire folder, and ArcadeForge will run them right away.
-        </p>
-        <div class="empty-buttons">
-          <button id="btn-empty-files" class="btn btn-primary btn-lg">📄 Select Files &amp; Run</button>
-          <button id="btn-empty-folder" class="btn btn-accent btn-lg">📁 Select Folder &amp; Run</button>
-        </div>
-        <div class="empty-hint">
-          Or drag &amp; drop files or a folder anywhere on this window. Everything is saved locally in your browser.
-        </div>
-      </div>
-    </section>
-
-    <!-- Saved Games Grid -->
-    <section id="games-grid" class="games-grid"></section>
+  <main class="lib-body">
+    <div class="lib-grid" id="libraryGrid"></div>
   </main>
 
-  <!-- VIEW 2: WORKSPACE (PLAY / STUDIO) -->
-  <main id="workspace-view" class="workspace-view hidden">
-    <!-- Left Sidebar: File Explorer (visible in Studio mode) -->
-    <aside id="sidebar-panel" class="sidebar-panel">
-      <div class="panel-header">
-        <span class="panel-title">FILES</span>
-        <div class="panel-actions">
-          <button id="btn-new-file" class="icon-btn" title="New file">+📄</button>
-          <button id="btn-add-files" class="icon-btn" title="Add files from Mac">⬆📄</button>
-          <button id="btn-add-folder" class="icon-btn" title="Add folder from Mac">⬆📁</button>
+  <div class="drop-overlay hidden" id="libDropOverlay">
+    <div class="drop-overlay-inner">
+      <h2>Drop .zip to Run or .json to Import</h2>
+      <p>Automatically unpacks folders, HTML/CSS/JS, WASM, JSON, images, and audio and launches immediately</p>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== STUDIO VIEW ==================== -->
+<div id="studioView" class="hidden">
+  <header class="studio-header">
+    <div class="studio-left">
+      <button class="btn btn-sm" id="btnBackLib">&larr; Library</button>
+      <input type="text" id="gameTitleInput" value="Untitled Game" title="Rename Game" />
+    </div>
+    <div class="studio-right">
+      <button class="btn btn-primary btn-sm hidden" id="btnSaveTempGame">Save to Library</button>
+      <button class="btn btn-green btn-sm" id="btnRun">&#9654; Run</button>
+      <label style="display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text-dim);cursor:pointer;">
+        <input type="checkbox" id="chkAutoRun" checked /> Auto-run
+      </label>
+      <button class="btn btn-sm" id="btnPlayMode">Play Mode</button>
+      <button class="btn btn-sm" id="btnExportZip">Export .zip</button>
+      <button class="btn btn-sm" id="btnExportHtml">Export .html</button>
+      <button class="btn btn-sm" id="btnExportJson">Export .json</button>
+    </div>
+  </header>
+
+  <div class="studio-main">
+    <!-- File Explorer -->
+    <aside class="explorer" id="fileExplorer">
+      <div class="pane-header">
+        <span>Files</span>
+        <div style="display:flex;gap:2px;">
+          <button class="btn-icon" id="btnNewFile" title="New File">+📄</button>
+          <button class="btn-icon" id="btnUploadFiles" title="Upload Files">⬆</button>
+          <button class="btn-icon" id="btnStudioImportZip" title="Unpack .zip into Project">📦</button>
         </div>
       </div>
-
-      <div class="entry-selector-row">
-        <label for="entry-file-select">Entry:</label>
-        <select id="entry-file-select" class="select-sm"></select>
+      <div class="file-list" id="fileList"></div>
+      <div style="padding:8px 10px;font-size:11px;color:var(--text-dim);border-top:1px solid var(--border);">
+        Drop files or <strong>.zip</strong> here to unpack
       </div>
-
-      <div id="file-tree" class="file-tree"></div>
-
-      <div class="sidebar-footer">
-        <button id="btn-export-html" class="btn btn-secondary btn-sm btn-block">Export Single .html</button>
-        <button id="btn-export-json" class="btn btn-secondary btn-sm btn-block">Export .json Backup</button>
-      </div>
+      <input type="file" id="inputUploadFiles" multiple class="hidden" />
+      <input type="file" id="inputStudioZip" accept=".zip" class="hidden" />
     </aside>
 
-    <!-- Middle Panel: Code Editor / Asset Preview (visible in Studio mode) -->
-    <section id="editor-panel" class="editor-panel">
-      <div class="panel-header">
-        <span id="current-file-label" class="panel-title">No file selected</span>
-        <div class="panel-actions">
-          <span id="save-status" class="save-status">Saved</span>
-          <button id="btn-save-run" class="btn btn-primary btn-xs" title="Save &amp; Run (Cmd/Ctrl+S)">Save &amp; Run</button>
-        </div>
+    <!-- Code Editor / Asset Preview -->
+    <section class="editor-pane">
+      <div class="editor-tabs">
+        <span id="activeFilePath">index.html</span>
+        <span id="saveStatus" style="color:var(--text-dim);font-size:11px;">Saved (Ctrl+S)</span>
       </div>
-
-      <div id="code-editor-wrap" class="code-editor-wrap hidden">
-        <div id="line-numbers" class="line-numbers" aria-hidden="true">1</div>
-        <textarea id="code-editor" class="code-editor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+      <div class="editor-wrap" id="codeEditorWrap">
+        <div class="line-numbers" id="lineNumbers">1</div>
+        <textarea id="codeEditor" spellcheck="false"></textarea>
       </div>
-
-      <div id="asset-preview-wrap" class="asset-preview-wrap hidden"></div>
-
-      <div id="editor-empty-wrap" class="editor-empty-wrap">
-        <p>Select a file from the left panel to edit or preview it, or add files from your Mac.</p>
-      </div>
+      <div class="asset-preview hidden" id="assetPreview"></div>
     </section>
 
-    <!-- Right / Main Panel: Game Runner & Console -->
-    <section id="runner-panel" class="runner-panel">
+    <!-- Runner & Console -->
+    <section class="runner-pane">
       <div class="runner-toolbar">
-        <div class="runner-controls-left">
-          <button id="btn-run-game" class="btn btn-success btn-sm">▶ Run / Restart</button>
-          <button id="btn-stop-game" class="btn btn-danger btn-sm">■ Stop</button>
-          <span id="fps-badge" class="badge">FPS: --</span>
-        </div>
-
-        <div class="runner-controls-right">
-          <select id="viewport-preset" class="select-sm" title="Viewport size">
-            <option value="auto">Fit Window</option>
-            <option value="16:9">16:9 (1280×720)</option>
-            <option value="4:3">4:3 (800×600)</option>
-            <option value="mobile">Mobile (390×680)</option>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span style="font-size:11px;font-weight:700;color:var(--text-dim);text-transform:uppercase;">Viewport</span>
+          <select id="viewportPreset" style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:2px 6px;font-size:12px;">
+            <option value="fit">Fit</option>
+            <option value="16-9">16:9</option>
+            <option value="4-3">4:3</option>
+            <option value="mobile">Mobile</option>
           </select>
-          <button id="btn-toggle-gamepad" class="btn btn-secondary btn-sm" title="Toggle On-Screen Gamepad">🎮 Pad</button>
-          <button id="btn-toggle-console" class="btn btn-secondary btn-sm" title="Toggle Debug Console">
-            Console <span id="console-error-count" class="error-pill hidden">0</span>
-          </button>
-          <button id="btn-fullscreen" class="btn btn-secondary btn-sm" title="Fullscreen">⛶</button>
+          <span class="fps-pill" id="fpsBadge">-- FPS</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button class="btn btn-sm" id="btnToggleGamepad">Gamepad</button>
+          <button class="btn btn-sm" id="btnClearConsole">Clear Log</button>
         </div>
       </div>
 
-      <div id="stage-container" class="stage-container">
-        <div id="stage-frame-wrap" class="stage-frame-wrap preset-auto">
-          <iframe
-            id="game-iframe"
-            class="game-iframe"
-            sandbox="allow-scripts allow-pointer-lock allow-modals allow-downloads"
-            allow="autoplay; fullscreen; gamepad"
-            title="Game Viewport"
-          ></iframe>
-          <div id="stage-stopped-overlay" class="stage-stopped-overlay hidden">
-            <p>Game Stopped</p>
-            <button id="btn-overlay-run" class="btn btn-success">▶ Start Game</button>
-          </div>
-        </div>
+      <div class="runner-stage">
+        <iframe id="gameFrame" sandbox="allow-scripts allow-pointer-lock allow-modals allow-same-origin"></iframe>
       </div>
 
-      <!-- On-Screen Virtual Gamepad -->
-      <div id="gamepad-bar" class="gamepad-bar hidden">
+      <div class="gamepad-bar hidden" id="gamepadBar">
         <div class="dpad">
-          <button class="pad-btn" data-key="ArrowUp" data-code="ArrowUp">▲</button>
-          <div class="dpad-mid">
-            <button class="pad-btn" data-key="ArrowLeft" data-code="ArrowLeft">◀</button>
-            <button class="pad-btn" data-key="ArrowDown" data-code="ArrowDown">▼</button>
-            <button class="pad-btn" data-key="ArrowRight" data-code="ArrowRight">▶</button>
-          </div>
+          <div></div><button class="gp-btn" data-key="ArrowUp">&#9650;</button><div></div>
+          <button class="gp-btn" data-key="ArrowLeft">&#9664;</button><div></div><button class="gp-btn" data-key="ArrowRight">&#9654;</button>
+          <div></div><button class="gp-btn" data-key="ArrowDown">&#9660;</button><div></div>
         </div>
-        <div class="action-pads">
-          <button class="pad-btn pad-action" data-key=" " data-code="Space">SPACE</button>
-          <button class="pad-btn pad-action" data-key="z" data-code="KeyZ">Z / A</button>
-          <button class="pad-btn pad-action" data-key="x" data-code="KeyX">X / B</button>
-          <button class="pad-btn pad-action" data-key="Enter" data-code="Enter">START</button>
+        <div class="ab-btns">
+          <button class="gp-btn ab-btn" data-key=" ">SPC</button>
+          <button class="gp-btn ab-btn" data-key="Enter">ENT</button>
         </div>
       </div>
 
-      <!-- Collapsible Debug Console -->
-      <div id="console-drawer" class="console-drawer hidden">
-        <div class="console-header">
+      <div class="console-pane" id="consolePane">
+        <div class="console-header" id="consoleHeader">
           <span>DEBUG CONSOLE</span>
-          <button id="btn-clear-console" class="btn btn-secondary btn-xs">Clear</button>
+          <span id="consoleToggleIcon">&#9662;</span>
         </div>
-        <div id="console-output" class="console-output"></div>
+        <div class="console-logs" id="consoleLogs"></div>
       </div>
     </section>
-  </main>
+  </div>
+</div>
 
-  <!-- Toast Notification -->
-  <div id="toast-container" class="toast-container"></div>
+<!-- ==================== NEW GAME MODAL ==================== -->
+<div class="modal-backdrop hidden" id="newGameModal">
+  <div class="modal">
+    <h3>Create New Game</h3>
+    <div class="field">
+      <label>Game Title</label>
+      <input type="text" id="newGameTitle" placeholder="My Awesome Game" />
+    </div>
+    <div class="field">
+      <label>Description</label>
+      <input type="text" id="newGameDesc" placeholder="A fast-paced arcade game..." />
+    </div>
+    <div class="field">
+      <label>Starter Template</label>
+      <select id="newGameTemplate">
+        <option value="canvas">Multi-File Canvas + ES Modules</option>
+        <option value="json">Fetch JSON Data Starter</option>
+        <option value="blank">Minimal Blank HTML</option>
+      </select>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="btnCancelNewGame">Cancel</button>
+      <button class="btn btn-primary" id="btnConfirmNewGame">Create Game</button>
+    </div>
+  </div>
+</div>
 
-  <script src="./js/storage.js"></script>
-  <script src="./js/runtime.js"></script>
-  <script src="./js/app.js"></script>
+<div id="toast"></div>
+
+<script>
+(() => {
+  const STORAGE_KEY = 'arcadeforge_games_v1';
+  const BINARY_EXTS = new Set([
+    'png','jpg','jpeg','gif','webp','bmp','ico','avif',
+    'mp3','wav','ogg','m4a','flac','aac','opus',
+    'mp4','webm','ogv','mov',
+    'woff','woff2','ttf','otf','eot',
+    'wasm','bin','data','pck','glb','zip','gz','br','pdf'
+  ]);
+  const MIME_TYPES = {
+    html: 'text/html', htm: 'text/html', css: 'text/css',
+    js: 'application/javascript', mjs: 'application/javascript',
+    json: 'application/json', map: 'application/json', gltf: 'model/gltf+json',
+    xml: 'application/xml', svg: 'image/svg+xml', txt: 'text/plain', md: 'text/markdown',
+    csv: 'text/csv', glsl: 'text/plain', frag: 'text/plain', vert: 'text/plain',
+    png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
+    webp: 'image/webp', bmp: 'image/bmp', ico: 'image/x-icon', avif: 'image/avif',
+    mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4',
+    flac: 'audio/flac', aac: 'audio/aac', opus: 'audio/opus',
+    mp4: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg',
+    woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', otf: 'font/otf', eot: 'application/vnd.ms-fontobject',
+    wasm: 'application/wasm', glb: 'model/gltf-binary', zip: 'application/zip', pdf: 'application/pdf'
+  };
+
+  function getExt(path) {
+    const i = path.lastIndexOf('.');
+    return i >= 0 ? path.slice(i + 1).toLowerCase() : '';
+  }
+  function getMime(path) {
+    return MIME_TYPES[getExt(path)] || 'application/octet-stream';
+  }
+  function isBinaryPath(path) {
+    return BINARY_EXTS.has(getExt(path));
+  }
+  function isDataUrl(str) {
+    return typeof str === 'string' && str.startsWith('data:');
+  }
+  function uid() {
+    return 'g_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  }
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+
+  /* ==================== DEMO GAMES ==================== */
+  function createDemoGames() {
+    return [
+      {
+        id: 'demo_neon_invaders',
+        title: 'Neon Invaders',
+        description: 'Modular 6-file retro arcade shooter with ES modules and Web Audio synth SFX. Arrow keys + Space.',
+        updatedAt: Date.now(),
+        files: {
+          'index.html': `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Neon Invaders</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="hud">
+    <span>SCORE: <b id="score">0</b></span>
+    <span>WAVE: <b id="wave">1</b></span>
+    <span>LIVES: <b id="lives">3</b></span>
+  </div>
+  <canvas id="game" width="640" height="440"></canvas>
+  <p class="hint">Move: &larr; &rarr; &nbsp;|&nbsp; Shoot: Space &nbsp;|&nbsp; Restart: Enter</p>
+  <script type="module" src="./js/main.js"><\/script>
+</body>
+</html>`,
+          'style.css': `* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: #050811; color: #e2e8f0; font-family: monospace;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  height: 100vh; overflow: hidden;
+}
+#hud {
+  width: 640px; max-width: 95vw; display: flex; justify-content: space-between;
+  padding: 8px 4px; font-size: 15px; color: #38bdf8;
+}
+canvas {
+  background: radial-gradient(circle at 50% 20%, #0f172a, #03050a);
+  border: 2px solid #1e293b; border-radius: 8px; max-width: 95vw; max-height: 78vh;
+  box-shadow: 0 0 30px rgba(56,189,248,0.18);
+}
+.hint { margin-top: 8px; font-size: 12px; color: #64748b; }`,
+          'js/sfx.js': `let ctx = null;
+function ac() {
+  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+  if (ctx.state === 'suspended') ctx.resume();
+  return ctx;
+}
+export function playTone(freq, dur = 0.1, type = 'square', slide = 0) {
+  try {
+    const c = ac(), o = c.createOscillator(), g = c.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, c.currentTime);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), c.currentTime + dur);
+    g.gain.setValueAtTime(0.08, c.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+    o.connect(g); g.connect(c.destination);
+    o.start(); o.stop(c.currentTime + dur);
+  } catch (e) {}
+}`,
+          'js/player.js': `export class Player {
+  constructor(w, h) {
+    this.w = 38; this.h = 16;
+    this.x = w / 2 - this.w / 2;
+    this.y = h - 38;
+    this.speed = 340;
+    this.cooldown = 0;
+  }
+  update(dt, keys, boundsW) {
+    if (keys['ArrowLeft'] || keys['a']) this.x -= this.speed * dt;
+    if (keys['ArrowRight'] || keys['d']) this.x += this.speed * dt;
+    this.x = Math.max(12, Math.min(boundsW - this.w - 12, this.x));
+    this.cooldown = Math.max(0, this.cooldown - dt);
+  }
+  draw(ctx) {
+    ctx.fillStyle = '#38bdf8';
+    ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = 12;
+    ctx.fillRect(this.x, this.y, this.w, this.h);
+    ctx.fillRect(this.x + this.w / 2 - 4, this.y - 7, 8, 7);
+    ctx.shadowBlur = 0;
+  }
+}`,
+          'js/enemies.js': `export function spawnWave(wave) {
+  const list = [];
+  const rows = Math.min(5, 3 + Math.floor(wave / 2));
+  const cols = 8;
+  const colors = ['#f472b6', '#a78bfa', '#34d399', '#fbbf24', '#fb7185'];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      list.push({
+        x: 70 + c * 62, y: 42 + r * 38, w: 30, h: 20,
+        color: colors[r % colors.length], alive: true
+      });
+    }
+  }
+  return list;
+}`,
+          'js/main.js': `import { Player } from './player.js';
+import { spawnWave } from './enemies.js';
+import { playTone } from './sfx.js';
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const keys = {};
+addEventListener('keydown', e => { keys[e.key] = true; if ([' ','ArrowLeft','ArrowRight'].includes(e.key)) e.preventDefault(); });
+addEventListener('keyup', e => { keys[e.key] = false; });
+
+let player, enemies, bullets, eBullets, score, wave, lives, dir, gameOver;
+
+function reset() {
+  player = new Player(canvas.width, canvas.height);
+  wave = 1; score = 0; lives = 3; dir = 1; gameOver = false;
+  bullets = []; eBullets = [];
+  enemies = spawnWave(wave);
+  syncHud();
+}
+function syncHud() {
+  document.getElementById('score').textContent = score;
+  document.getElementById('wave').textContent = wave;
+  document.getElementById('lives').textContent = lives;
+}
+reset();
+console.log('Neon Invaders initialized!');
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+
+  if (gameOver) {
+    if (keys['Enter']) reset();
+    ctx.fillStyle = 'rgba(5,8,17,0.8)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#f87171'; ctx.font = 'bold 34px monospace'; ctx.textAlign = 'center';
+    ctx.fillText('GAME OVER', canvas.width / 2, canvas.height / 2 - 12);
+    ctx.fillStyle = '#94a3b8'; ctx.font = '15px monospace';
+    ctx.fillText('Press ENTER to play again', canvas.width / 2, canvas.height / 2 + 22);
+    requestAnimationFrame(loop);
+    return;
+  }
+
+  player.update(dt, keys, canvas.width);
+  if (keys[' '] && player.cooldown <= 0) {
+    bullets.push({ x: player.x + player.w / 2 - 2, y: player.y - 10, w: 4, h: 12 });
+    player.cooldown = 0.22;
+    playTone(680, 0.08, 'square', -320);
+  }
+
+  bullets.forEach(b => b.y -= 520 * dt);
+  bullets = bullets.filter(b => b.y > -20);
+
+  const speed = 55 + wave * 16;
+  let hitEdge = false;
+  const alive = enemies.filter(e => e.alive);
+  for (const e of alive) {
+    e.x += dir * speed * dt;
+    if (e.x < 14 || e.x + e.w > canvas.width - 14) hitEdge = true;
+    if (Math.random() < 0.0022 * (1 + wave * 0.25)) {
+      eBullets.push({ x: e.x + e.w / 2, y: e.y + e.h, w: 4, h: 10 });
+    }
+  }
+  if (hitEdge) {
+    dir *= -1;
+    alive.forEach(e => e.y += 18);
+  }
+
+  for (const b of bullets) {
+    for (const e of alive) {
+      if (e.alive && b.x < e.x + e.w && b.x + b.w > e.x && b.y < e.y + e.h && b.y + b.h > e.y) {
+        e.alive = false; b.y = -100; score += 100;
+        playTone(220, 0.12, 'sawtooth', -120);
+        syncHud();
+      }
+    }
+  }
+
+  eBullets.forEach(b => b.y += 240 * dt);
+  eBullets = eBullets.filter(b => b.y < canvas.height + 20);
+  for (const b of eBullets) {
+    if (b.x < player.x + player.w && b.x + b.w > player.x && b.y < player.y + player.h && b.y + b.h > player.y) {
+      b.y = 9999; lives--;
+      playTone(130, 0.22, 'sawtooth', -80);
+      syncHud();
+      if (lives <= 0) gameOver = true;
+    }
+  }
+
+  if (enemies.every(e => !e.alive)) {
+    wave++; enemies = spawnWave(wave); syncHud();
+    playTone(520, 0.2, 'triangle', 300);
+  }
+  if (alive.some(e => e.y + e.h >= player.y)) gameOver = true;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  player.draw(ctx);
+  for (const e of enemies) {
+    if (!e.alive) continue;
+    ctx.fillStyle = e.color;
+    ctx.fillRect(e.x, e.y, e.w, e.h);
+    ctx.fillStyle = '#050811';
+    ctx.fillRect(e.x + 6, e.y + 6, 5, 5);
+    ctx.fillRect(e.x + e.w - 11, e.y + 6, 5, 5);
+  }
+  ctx.fillStyle = '#fde047';
+  bullets.forEach(b => ctx.fillRect(b.x, b.y, b.w, b.h));
+  ctx.fillStyle = '#fb7185';
+  eBullets.forEach(b => ctx.fillRect(b.x, b.y, b.w, b.h));
+
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);`
+        }
+      },
+      {
+        id: 'demo_cyber_maze',
+        title: 'Cyber Maze',
+        description: 'Demonstrates virtual FS fetch() loading of data/levels.json. Collect all cores and reach the exit!',
+        updatedAt: Date.now() - 60000,
+        files: {
+          'index.html': `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Cyber Maze</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div id="bar">Level <b id="lvl">1</b> &nbsp;|&nbsp; Cores: <b id="cores">0/0</b></div>
+  <canvas id="c" width="480" height="360"></canvas>
+  <p class="sub">Use Arrow Keys or WASD to navigate</p>
+  <script type="module" src="./js/game.js"><\/script>
+</body>
+</html>`,
+          'style.css': `body { margin:0; background:#070b14; color:#e2e8f0; font-family:monospace; display:flex; flex-direction:column; align-items:center; justify-content:center; height:100vh; }
+#bar { margin-bottom:10px; font-size:15px; color:#a78bfa; }
+canvas { border:2px solid #312e81; border-radius:8px; background:#0b1120; max-width:95vw; }
+.sub { margin-top:8px; font-size:12px; color:#64748b; }`,
+          'data/levels.json': `{
+  "levels": [
+    [
+      "############",
+      "#P..#...C..#",
+      "#.##.#.###.#",
+      "#....#...#.#",
+      "####.###.#.#",
+      "#C.....#...#",
+      "#.####.###.#",
+      "#......C..E#",
+      "############"
+    ],
+    [
+      "############",
+      "#P.#C.....C#",
+      "#..#.#####.#",
+      "##.#.....#.#",
+      "#..#####.#.#",
+      "#.##...#.#.#",
+      "#..#C#...#.#",
+      "##...###..E#",
+      "############"
+    ]
+  ]
+}`,
+          'js/game.js': `const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const TILE = 40;
+
+let levels = [], idx = 0, grid = [], player = { x: 1, y: 1 }, collected = 0, total = 0;
+
+async function init() {
+  const res = await fetch('./data/levels.json');
+  const data = await res.json();
+  levels = data.levels;
+  console.log('Loaded', levels.length, 'levels from data/levels.json');
+  loadLevel(0);
+}
+
+function loadLevel(i) {
+  idx = i % levels.length;
+  grid = levels[idx].map(row => row.split(''));
+  collected = 0; total = 0;
+  for (let y = 0; y < grid.length; y++) {
+    for (let x = 0; x < grid[y].length; x++) {
+      if (grid[y][x] === 'P') { player = { x, y }; grid[y][x] = '.'; }
+      if (grid[y][x] === 'C') total++;
+    }
+  }
+  draw();
+}
+
+function move(dx, dy) {
+  const nx = player.x + dx, ny = player.y + dy;
+  const cell = grid[ny]?.[nx];
+  if (!cell || cell === '#') return;
+  player.x = nx; player.y = ny;
+  if (cell === 'C') { grid[ny][nx] = '.'; collected++; }
+  if (cell === 'E' && collected >= total) {
+    console.log('Level cleared!');
+    loadLevel(idx + 1);
+    return;
+  }
+  draw();
+}
+
+addEventListener('keydown', e => {
+  if (e.key === 'ArrowUp' || e.key === 'w') move(0, -1);
+  if (e.key === 'ArrowDown' || e.key === 's') move(0, 1);
+  if (e.key === 'ArrowLeft' || e.key === 'a') move(-1, 0);
+  if (e.key === 'ArrowRight' || e.key === 'd') move(1, 0);
+});
+
+function draw() {
+  document.getElementById('lvl').textContent = idx + 1;
+  document.getElementById('cores').textContent = collected + '/' + total;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  for (let y = 0; y < grid.length; y++) {
+    for (let x = 0; x < grid[y].length; x++) {
+      const ch = grid[y][x];
+      if (ch === '#') {
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(x * TILE + 1, y * TILE + 1, TILE - 2, TILE - 2);
+      } else if (ch === 'C') {
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath(); ctx.arc(x * TILE + 20, y * TILE + 20, 8, 0, Math.PI * 2); ctx.fill();
+      } else if (ch === 'E') {
+        ctx.fillStyle = collected >= total ? '#34d399' : '#475569';
+        ctx.fillRect(x * TILE + 6, y * TILE + 6, TILE - 12, TILE - 12);
+      }
+    }
+  }
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(player.x * TILE + 8, player.y * TILE + 8, TILE - 16, TILE - 16);
+}
+
+init();`
+        }
+      }
+    ];
+  }
+
+  /* ==================== STATE & STORAGE ==================== */
+  let games = [];
+  let tempGame = null;
+  let activeGameId = null;
+  let activeFile = null;
+  let activeBlobUrls = [];
+
+  function loadGames() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length) {
+          games = parsed;
+          return;
+        }
+      }
+    } catch (e) {}
+    games = createDemoGames();
+    saveGames();
+  }
+
+  function saveGames() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(games));
+    } catch (e) {
+      showToast('Storage quota warning: consider exporting .zip');
+    }
+  }
+
+  function getActiveGame() {
+    if (tempGame && tempGame.id === activeGameId) return tempGame;
+    return games.find(g => g.id === activeGameId) || null;
+  }
+
+  /* ==================== VIRTUAL FS RUNTIME BUNDLER ==================== */
+  function resolvePath(baseFile, relPath) {
+    if (/^(https?:|data:|blob:|mailto:)/i.test(relPath)) return null;
+    const clean = relPath.split('?')[0].split('#')[0];
+    const baseParts = baseFile.includes('/') ? baseFile.split('/').slice(0, -1) : [];
+    const parts = clean.startsWith('/') ? clean.slice(1).split('/') : baseParts.concat(clean.split('/'));
+    const out = [];
+    for (const p of parts) {
+      if (!p || p === '.') continue;
+      if (p === '..') out.pop();
+      else out.push(p);
+    }
+    return out.join('/');
+  }
+
+  function dataUrlToBlob(dataUrl) {
+    const [head, body] = dataUrl.split(',');
+    const mime = (head.match(/:(.*?);/) || [])[1] || 'application/octet-stream';
+    const bin = atob(body);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: mime });
+  }
+
+  function revokeBlobs() {
+    activeBlobUrls.forEach(u => URL.revokeObjectURL(u));
+    activeBlobUrls = [];
+  }
+
+  function findEntryHtml(files) {
+    const paths = Object.keys(files);
+    if (files['index.html'] !== undefined) return 'index.html';
+    if (files['index.htm'] !== undefined) return 'index.htm';
+    const indexCandidates = paths
+      .filter(p => /(^|\/)index\.html?$/i.test(p))
+      .sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
+    if (indexCandidates.length) return indexCandidates[0];
+    const htmlCandidates = paths
+      .filter(p => /\.html?$/i.test(p))
+      .sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
+    if (htmlCandidates.length) return htmlCandidates[0];
+    return null;
+  }
+
+  function rewriteCssUrls(cssPath, cssText, map) {
+    let out = cssText.replace(/url\(\s*(['"]?)([^)'"]+)\1\s*\)/gi, (full, q, rel) => {
+      const trimmed = rel.trim();
+      if (/^(https?:|data:|blob:|#)/i.test(trimmed)) return full;
+      const resolved = resolvePath(cssPath, trimmed);
+      if (resolved && map[resolved]) return `url("${map[resolved]}")`;
+      return full;
+    });
+    out = out.replace(/(@import\s+)(['"])([^'"]+)\2/gi, (full, pre, q, rel) => {
+      const resolved = resolvePath(cssPath, rel.trim());
+      if (resolved && map[resolved]) return `${pre}${q}${map[resolved]}${q}`;
+      return full;
+    });
+    return out;
+  }
+
+  function buildRuntimeDocument(files) {
+    revokeBlobs();
+    const blobMap = {};
+    const entryPath = findEntryHtml(files);
+
+    // First pass: non-JS, non-CSS assets
+    for (const [path, content] of Object.entries(files)) {
+      const ext = getExt(path);
+      if (ext === 'js' || ext === 'mjs' || ext === 'css') continue;
+      const blob = isDataUrl(content)
+        ? dataUrlToBlob(content)
+        : new Blob([content], { type: getMime(path) });
+      const url = URL.createObjectURL(blob);
+      blobMap[path] = url;
+      activeBlobUrls.push(url);
+    }
+
+    // CSS pass (two passes for @import chains + url() rewriting)
+    const cssPaths = Object.keys(files).filter(p => getExt(p) === 'css');
+    for (let pass = 0; pass < 2; pass++) {
+      for (const p of cssPaths) {
+        const raw = isDataUrl(files[p]) ? '' : String(files[p]);
+        const rewritten = rewriteCssUrls(p, raw, blobMap);
+        const url = URL.createObjectURL(new Blob([rewritten], { type: 'text/css' }));
+        blobMap[p] = url;
+        activeBlobUrls.push(url);
+      }
+    }
+
+    // JS pass: ES module import/export rewriting (iterative for nested deps)
+    const jsPaths = Object.keys(files).filter(p => getExt(p) === 'js' || getExt(p) === 'mjs');
+    const rewriteJs = (path, code, map) => {
+      return code.replace(
+        /(\b(?:import|export)\b[\s\S]*?\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])(\.{1,2}\/[^'"]+|\/[^'"]+)\2/g,
+        (full, prefix, quote, rel) => {
+          const resolved = resolvePath(path, rel);
+          if (resolved && map[resolved]) {
+            return `${prefix}${quote}${map[resolved]}${quote}`;
+          }
+          return full;
+        }
+      );
+    };
+
+    const tempMap = { ...blobMap };
+    for (let pass = 0; pass < 3; pass++) {
+      for (const p of jsPaths) {
+        const rewritten = rewriteJs(p, String(files[p]), tempMap);
+        const url = URL.createObjectURL(new Blob([rewritten], { type: 'application/javascript' }));
+        tempMap[p] = url;
+        activeBlobUrls.push(url);
+      }
+    }
+    Object.assign(blobMap, tempMap);
+
+    let html = entryPath && files[entryPath] !== undefined
+      ? String(files[entryPath])
+      : '<!DOCTYPE html><html><body style="background:#0b0f17;color:#e5e7eb;font-family:sans-serif;padding:24px;"><h3>No HTML entry point found in project.</h3><p style="color:#94a3b8;">Make sure your project or .zip contains an index.html (or .html) file.</p></body></html>';
+
+    const baseFile = entryPath || 'index.html';
+
+    // Rewrite relative src/href/poster/data in entry HTML
+    html = html.replace(/(<(?:script|link|img|audio|video|source|embed|iframe)\b[^>]*?\b(?:src|href|poster)\s*=\s*)(['"])([^'"]+)\2/gi, (full, pre, q, rel) => {
+      const resolved = resolvePath(baseFile, rel);
+      if (resolved && blobMap[resolved]) return `${pre}${q}${blobMap[resolved]}${q}`;
+      return full;
+    });
+    html = html.replace(/(<object\b[^>]*?\bdata\s*=\s*)(['"])([^'"]+)\2/gi, (full, pre, q, rel) => {
+      const resolved = resolvePath(baseFile, rel);
+      if (resolved && blobMap[resolved]) return `${pre}${q}${blobMap[resolved]}${q}`;
+      return full;
+    });
+
+    // Rewrite inline <style> url(...) references
+    html = html.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi, (full, open, css, close) => {
+      return open + rewriteCssUrls(baseFile, css, blobMap) + close;
+    });
+
+    // Rewrite inline <script type="module"> relative imports
+    html = html.replace(/(<script\b[^>]*type\s*=\s*['"]module['"][^>]*>)([\s\S]*?)(<\/script>)/gi, (full, open, js, close) => {
+      return open + rewriteJs(baseFile, js, blobMap) + close;
+    });
+
+    const lowerMap = {};
+    for (const [k, v] of Object.entries(blobMap)) lowerMap[k.toLowerCase()] = v;
+
+    const entryBaseDir = baseFile.includes('/') ? baseFile.slice(0, baseFile.lastIndexOf('/') + 1) : '';
+
+    const shim = `<script>
+(function(){
+  const VFS = ${JSON.stringify(blobMap)};
+  const VFS_LOWER = ${JSON.stringify(lowerMap)};
+  const BASE_DIR = ${JSON.stringify(entryBaseDir)};
+  function normRel(u) {
+    const clean = u.split('?')[0].split('#')[0];
+    const bp = BASE_DIR ? BASE_DIR.replace(/\\/$/, '').split('/') : [];
+    const pts = clean.startsWith('/') ? clean.slice(1).split('/') : bp.concat(clean.split('/'));
+    const out = [];
+    for (const p of pts) {
+      if (!p || p === '.') continue;
+      if (p === '..') out.pop();
+      else out.push(p);
+    }
+    return out.join('/');
+  }
+  function mapUrl(u) {
+    if (u instanceof URL) u = u.href;
+    if (typeof u !== 'string') return u;
+    if (/^(https?:|data:|blob:|javascript:|mailto:|#)/i.test(u)) return u;
+    const key = normRel(u);
+    if (VFS[key]) return VFS[key];
+    const cleanRoot = u.replace(/^\\.\\//, '').replace(/^\\//, '').split('?')[0].split('#')[0];
+    if (VFS[cleanRoot]) return VFS[cleanRoot];
+    return VFS_LOWER[key.toLowerCase()] || VFS_LOWER[cleanRoot.toLowerCase()] || u;
+  }
+  const origFetch = window.fetch;
+  window.fetch = function(input, init) {
+    if (typeof input === 'string' || input instanceof URL) input = mapUrl(input);
+    else if (input && input.url) input = new Request(mapUrl(input.url), input);
+    return origFetch.call(this, input, init);
+  };
+  const origOpen = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function(m, url) {
+    arguments[1] = mapUrl(url);
+    return origOpen.apply(this, arguments);
+  };
+  function patchProp(proto, prop) {
+    if (!proto) return;
+    const desc = Object.getOwnPropertyDescriptor(proto, prop);
+    if (desc && desc.set) {
+      Object.defineProperty(proto, prop, {
+        get: desc.get,
+        set: function(v) { desc.set.call(this, mapUrl(v)); },
+        configurable: true
+      });
+    }
+  }
+  patchProp(HTMLImageElement.prototype, 'src');
+  patchProp(HTMLMediaElement.prototype, 'src');
+  patchProp(HTMLSourceElement.prototype, 'src');
+  patchProp(HTMLScriptElement.prototype, 'src');
+  patchProp(HTMLLinkElement.prototype, 'href');
+  const origSetAttr = Element.prototype.setAttribute;
+  Element.prototype.setAttribute = function(name, value) {
+    const low = String(name).toLowerCase();
+    if ((low === 'src' || low === 'href' || low === 'poster') && typeof value === 'string') {
+      value = mapUrl(value);
+    }
+    return origSetAttr.call(this, name, value);
+  };
+  const OrigAudio = window.Audio;
+  window.Audio = function(src) { return new OrigAudio(src ? mapUrl(src) : undefined); };
+
+  function post(type, payload) {
+    try { parent.postMessage({ __af: true, type, payload }, '*'); } catch(e) {}
+  }
+  ['log','warn','error'].forEach(level => {
+    const orig = console[level].bind(console);
+    console[level] = (...args) => {
+      orig(...args);
+      post('console', { level, text: args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ') });
+    };
+  });
+  window.addEventListener('error', e => post('console', { level: 'error', text: e.message + (e.lineno ? ' (line ' + e.lineno + ')' : '') }));
+  window.addEventListener('unhandledrejection', e => post('console', { level: 'error', text: 'Unhandled Rejection: ' + e.reason }));
+
+  window.addEventListener('message', e => {
+    if (e.data && e.data.__afKey) {
+      const ev = new KeyboardEvent(e.data.eventType, { key: e.data.key, bubbles: true });
+      window.dispatchEvent(ev);
+      document.dispatchEvent(ev);
+    }
+  });
+
+  let frames = 0, lastT = performance.now();
+  function tick(now) {
+    frames++;
+    if (now - lastT >= 500) {
+      post('fps', Math.round((frames * 1000) / (now - lastT)));
+      frames = 0; lastT = now;
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+<\/script>`;
+
+    if (/<head\b[^>]*>/i.test(html)) return html.replace(/<head\b[^>]*>/i, m => m + shim);
+    if (/<html\b[^>]*>/i.test(html)) return html.replace(/<html\b[^>]*>/i, m => m + '<head>' + shim + '</head>');
+    return shim + html;
+  }
+
+  /* ==================== UI RENDERING ==================== */
+  const libraryView = document.getElementById('libraryView');
+  const studioView = document.getElementById('studioView');
+  const libraryGrid = document.getElementById('libraryGrid');
+  const fileListEl = document.getElementById('fileList');
+  const codeEditor = document.getElementById('codeEditor');
+  const lineNumbers = document.getElementById('lineNumbers');
+  const codeEditorWrap = document.getElementById('codeEditorWrap');
+  const assetPreview = document.getElementById('assetPreview');
+  const activeFilePathEl = document.getElementById('activeFilePath');
+  const gameTitleInput = document.getElementById('gameTitleInput');
+  const gameFrame = document.getElementById('gameFrame');
+  const consoleLogs = document.getElementById('consoleLogs');
+  const fpsBadge = document.getElementById('fpsBadge');
+
+  function renderLibrary() {
+    libraryGrid.innerHTML = '';
+    games.forEach(g => {
+      const fileCount = Object.keys(g.files).length;
+      const card = document.createElement('div');
+      card.className = 'game-card';
+      card.innerHTML = `
+        <div class="card-banner">
+          <span class="card-badge">${fileCount} file${fileCount === 1 ? '' : 's'}</span>
+        </div>
+        <div class="card-body">
+          <div class="card-title">${escapeHtml(g.title)}</div>
+          <div class="card-desc">${escapeHtml(g.description || 'Multi-file web game project.')}</div>
+          <div class="card-meta">
+            <span>Updated ${new Date(g.updatedAt).toLocaleDateString()}</span>
+          </div>
+        </div>
+        <div class="card-footer">
+          <button class="btn btn-primary btn-sm" data-act="open">Studio</button>
+          <button class="btn btn-green btn-sm" data-act="play">&#9654; Play</button>
+          <button class="btn btn-sm" data-act="zip">ZIP</button>
+          <button class="btn btn-sm" data-act="dup">Clone</button>
+          <button class="btn btn-danger btn-sm" data-act="del" style="margin-left:auto;">Del</button>
+        </div>
+      `;
+      card.querySelector('[data-act="open"]').onclick = () => openGame(g.id, false);
+      card.querySelector('[data-act="play"]').onclick = () => openGame(g.id, true);
+      card.querySelector('[data-act="zip"]').onclick = () => exportGameZip(g);
+      card.querySelector('[data-act="dup"]').onclick = () => {
+        const copy = JSON.parse(JSON.stringify(g));
+        copy.id = uid();
+        copy.title = g.title + ' (Copy)';
+        copy.updatedAt = Date.now();
+        games.unshift(copy);
+        saveGames();
+        renderLibrary();
+        showToast('Game duplicated');
+      };
+      card.querySelector('[data-act="del"]').onclick = () => {
+        if (!confirm(`Delete "${g.title}"?`)) return;
+        games = games.filter(x => x.id !== g.id);
+        saveGames();
+        renderLibrary();
+        showToast('Game deleted');
+      };
+      libraryGrid.appendChild(card);
+    });
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  function openGame(id, playMode = false) {
+    activeGameId = id;
+    const g = getActiveGame();
+    if (!g) return;
+    const isTemp = !!(tempGame && tempGame.id === id);
+    document.getElementById('btnSaveTempGame').classList.toggle('hidden', !isTemp);
+    libraryView.classList.add('hidden');
+    studioView.classList.remove('hidden');
+    studioView.classList.toggle('play-mode', playMode);
+    document.getElementById('btnPlayMode').textContent = playMode ? 'Exit Play Mode' : 'Play Mode';
+    gameTitleInput.value = g.title;
+    const paths = Object.keys(g.files).sort();
+    const entry = findEntryHtml(g.files);
+    activeFile = entry || paths[0] || null;
+    renderFileList();
+    loadActiveFileIntoEditor();
+    runActiveGame();
+  }
+
+  function renderFileList() {
+    const g = getActiveGame();
+    if (!g) return;
+    fileListEl.innerHTML = '';
+    const paths = Object.keys(g.files).sort((a, b) => {
+      if (a === 'index.html') return -1;
+      if (b === 'index.html') return 1;
+      return a.localeCompare(b);
+    });
+    paths.forEach(p => {
+      const row = document.createElement('div');
+      row.className = 'file-item' + (p === activeFile ? ' active' : '');
+      row.innerHTML = `
+        <span class="file-name" title="${escapeHtml(p)}">${escapeHtml(p)}</span>
+        <span class="file-actions">
+          <button class="btn-icon" data-act="ren" title="Rename">✎</button>
+          <button class="btn-icon" data-act="del" title="Delete">✕</button>
+        </span>
+      `;
+      row.onclick = (e) => {
+        if (e.target.closest('.file-actions')) return;
+        activeFile = p;
+        renderFileList();
+        loadActiveFileIntoEditor();
+      };
+      row.querySelector('[data-act="ren"]').onclick = () => {
+        const next = prompt('Rename file path:', p);
+        if (!next || next === p) return;
+        const clean = next.trim().replace(/^\/+/, '');
+        if (!clean || g.files[clean] !== undefined) return showToast('Invalid or duplicate path');
+        g.files[clean] = g.files[p];
+        delete g.files[p];
+        if (activeFile === p) activeFile = clean;
+        g.updatedAt = Date.now();
+        saveGames();
+        renderFileList();
+        loadActiveFileIntoEditor();
+      };
+      row.querySelector('[data-act="del"]').onclick = () => {
+        if (!confirm(`Delete "${p}"?`)) return;
+        delete g.files[p];
+        if (activeFile === p) activeFile = Object.keys(g.files)[0] || null;
+        g.updatedAt = Date.now();
+        saveGames();
+        renderFileList();
+        loadActiveFileIntoEditor();
+      };
+      fileListEl.appendChild(row);
+    });
+  }
+
+  function updateLineNumbers() {
+    const count = (codeEditor.value.match(/\n/g) || []).length + 1;
+    let out = '';
+    for (let i = 1; i <= count; i++) out += i + '\n';
+    lineNumbers.textContent = out;
+  }
+
+  function loadActiveFileIntoEditor() {
+    const g = getActiveGame();
+    if (!g || !activeFile || g.files[activeFile] === undefined) {
+      activeFilePathEl.textContent = 'No file selected';
+      codeEditor.value = '';
+      updateLineNumbers();
+      codeEditorWrap.classList.remove('hidden');
+      assetPreview.classList.add('hidden');
+      return;
+    }
+    activeFilePathEl.textContent = activeFile;
+    const val = g.files[activeFile];
+    if (isDataUrl(val)) {
+      codeEditorWrap.classList.add('hidden');
+      assetPreview.classList.remove('hidden');
+      assetPreview.innerHTML = '';
+      const info = document.createElement('div');
+      info.textContent = `${activeFile} (Binary Asset)`;
+      assetPreview.appendChild(info);
+      if (val.startsWith('data:image/')) {
+        const img = document.createElement('img');
+        img.src = val;
+        assetPreview.appendChild(img);
+      } else if (val.startsWith('data:audio/')) {
+        const aud = document.createElement('audio');
+        aud.controls = true; aud.src = val;
+        assetPreview.appendChild(aud);
+      } else {
+        const p = document.createElement('p');
+        p.textContent = 'Binary file stored as Data URL (' + Math.round(val.length / 1024) + ' KB)';
+        assetPreview.appendChild(p);
+      }
+    } else {
+      assetPreview.classList.add('hidden');
+      codeEditorWrap.classList.remove('hidden');
+      codeEditor.value = val;
+      updateLineNumbers();
+    }
+  }
+
+  function appendConsole(level, text) {
+    const div = document.createElement('div');
+    div.className = 'log-line ' + (level === 'warn' ? 'log-warn' : level === 'error' ? 'log-error' : level === 'sys' ? 'log-sys' : '');
+    div.textContent = `[${new Date().toLocaleTimeString()}] ${text}`;
+    consoleLogs.appendChild(div);
+    consoleLogs.scrollTop = consoleLogs.scrollHeight;
+  }
+
+  function runActiveGame() {
+    const g = getActiveGame();
+    if (!g) return;
+    consoleLogs.innerHTML = '';
+    fpsBadge.textContent = '-- FPS';
+    appendConsole('sys', `Running "${g.title}" (${Object.keys(g.files).length} files)...`);
+    const doc = buildRuntimeDocument(g.files);
+    gameFrame.srcdoc = doc;
+  }
+
+  /* ==================== ZIP IMPORT, RUNNER & EXPORT ==================== */
+  function bytesLookBinary(u8) {
+    const len = Math.min(u8.length, 4096);
+    for (let i = 0; i < len; i++) {
+      if (u8[i] === 0) return true;
+    }
+    return false;
+  }
+
+  function uint8ToBase64(u8) {
+    let bin = '';
+    const chunk = 0x8000;
+    for (let i = 0; i < u8.length; i += chunk) {
+      bin += String.fromCharCode.apply(null, u8.subarray(i, i + chunk));
+    }
+    return btoa(bin);
+  }
+
+  async function inflateRawBytes(u8) {
+    if (typeof DecompressionStream === 'undefined') {
+      throw new Error('Offline ZIP decompression requires a modern browser with DecompressionStream');
+    }
+    const ds = new DecompressionStream('deflate-raw');
+    const writer = ds.writable.getWriter();
+    writer.write(u8);
+    writer.close();
+    const buf = await new Response(ds.readable).arrayBuffer();
+    return new Uint8Array(buf);
+  }
+
+  // Lightweight pure-JS ZIP reader fallback when JSZip CDN is unavailable (offline mode)
+  async function parseZipFallback(arrayBuffer) {
+    const view = new DataView(arrayBuffer);
+    const bytes = new Uint8Array(arrayBuffer);
+    let eocd = -1;
+    const minOff = Math.max(0, bytes.length - 65557);
+    for (let i = bytes.length - 22; i >= minOff; i--) {
+      if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('Invalid ZIP file (missing End of Central Directory)');
+    const cdSize = view.getUint32(eocd + 12, true);
+    const cdOffset = view.getUint32(eocd + 16, true);
+    const td = new TextDecoder('utf-8');
+    const entries = [];
+    let ptr = cdOffset;
+    const cdEnd = cdOffset + cdSize;
+    while (ptr < cdEnd && view.getUint32(ptr, true) === 0x02014b50) {
+      const method = view.getUint16(ptr + 10, true);
+      const compSize = view.getUint32(ptr + 20, true);
+      const nameLen = view.getUint16(ptr + 28, true);
+      const extraLen = view.getUint16(ptr + 30, true);
+      const commentLen = view.getUint16(ptr + 32, true);
+      const localOff = view.getUint32(ptr + 42, true);
+      const name = td.decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
+      ptr += 46 + nameLen + extraLen + commentLen;
+      if (name.endsWith('/')) continue;
+      if (view.getUint32(localOff, true) !== 0x04034b50) continue;
+      const lNameLen = view.getUint16(localOff + 26, true);
+      const lExtraLen = view.getUint16(localOff + 28, true);
+      const dataStart = localOff + 30 + lNameLen + lExtraLen;
+      const compSlice = bytes.subarray(dataStart, dataStart + compSize);
+      entries.push({
+        relPath: name,
+        getBytes: async () => {
+          if (method === 0) return compSlice;
+          if (method === 8) return await inflateRawBytes(compSlice);
+          throw new Error('Unsupported ZIP compression method: ' + method);
+        }
+      });
+    }
+    return entries;
+  }
+
+  async function unpackZipToFiles(fileOrBuffer) {
+    const rawEntries = [];
+    if (typeof JSZip !== 'undefined') {
+      const zip = await JSZip.loadAsync(fileOrBuffer);
+      zip.forEach((relPath, entry) => {
+        if (entry.dir) return;
+        const norm = relPath.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '');
+        if (!norm || norm.startsWith('__MACOSX/') || norm.includes('/__MACOSX/')) return;
+        const base = norm.split('/').pop();
+        if (base === '.DS_Store' || base === 'Thumbs.db') return;
+        rawEntries.push({
+          relPath: norm,
+          getBytes: () => entry.async('uint8array')
+        });
+      });
+    } else {
+      const buf = fileOrBuffer instanceof ArrayBuffer ? fileOrBuffer : await fileOrBuffer.arrayBuffer();
+      const parsed = await parseZipFallback(buf);
+      for (const item of parsed) {
+        const norm = item.relPath.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '');
+        if (!norm || norm.startsWith('__MACOSX/') || norm.includes('/__MACOSX/')) continue;
+        const base = norm.split('/').pop();
+        if (base === '.DS_Store' || base === 'Thumbs.db') continue;
+        rawEntries.push({ relPath: norm, getBytes: item.getBytes });
+      }
+    }
+
+    if (!rawEntries.length) throw new Error('ZIP archive contains no usable files');
+
+    // Recursively strip single common wrapping root folders
+    let working = rawEntries.map(e => ({ ...e }));
+    while (working.length) {
+      const firstSeg = working[0].relPath.split('/')[0];
+      if (firstSeg && working.every(e => e.relPath.includes('/') && e.relPath.split('/')[0] === firstSeg)) {
+        const pref = firstSeg + '/';
+        working = working.map(e => ({ ...e, relPath: e.relPath.slice(pref.length) })).filter(e => e.relPath);
+      } else {
+        break;
+      }
+    }
+
+    const td = new TextDecoder('utf-8');
+    const files = {};
+    for (const { relPath, getBytes } of working) {
+      if (!relPath) continue;
+      const u8 = await getBytes();
+      if (isBinaryPath(relPath) || bytesLookBinary(u8)) {
+        files[relPath] = `data:${getMime(relPath)};base64,${uint8ToBase64(u8)}`;
+      } else {
+        files[relPath] = td.decode(u8);
+      }
+    }
+    return files;
+  }
+
+  async function runZipFileDirectly(file) {
+    try {
+      showToast(`Unpacking ${file.name}...`);
+      const files = await unpackZipToFiles(file);
+      const title = file.name.replace(/\.zip$/i, '') || 'ZIP Game';
+      tempGame = {
+        id: 'tmp_' + uid(),
+        title,
+        description: `Running directly from ${file.name}`,
+        updatedAt: Date.now(),
+        files
+      };
+      openGame(tempGame.id, true);
+      showToast(`Running "${title}" (${Object.keys(files).length} files)`);
+    } catch (err) {
+      showToast('Failed to run .zip: ' + err.message);
+    }
+  }
+
+  async function runZipFromUrl(url) {
+    try {
+      showToast('Loading .zip from URL...');
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const buf = await res.arrayBuffer();
+      const files = await unpackZipToFiles(buf);
+      const namePart = url.split('?')[0].split('/').pop() || 'Remote Game.zip';
+      const title = decodeURIComponent(namePart).replace(/\.zip$/i, '') || 'Remote ZIP Game';
+      tempGame = {
+        id: 'tmp_' + uid(),
+        title,
+        description: `Loaded from ${url}`,
+        updatedAt: Date.now(),
+        files
+      };
+      openGame(tempGame.id, true);
+      showToast(`Running "${title}" (${Object.keys(files).length} files)`);
+    } catch (err) {
+      showToast('Failed to load .zip URL: ' + err.message);
+    }
+  }
+
+  async function importZipAsNewGame(file, autoPlay = false) {
+    try {
+      const files = await unpackZipToFiles(file);
+      const title = file.name.replace(/\.zip$/i, '') || 'Imported Game';
+      const newGame = {
+        id: uid(),
+        title,
+        description: `Imported from ${file.name}`,
+        updatedAt: Date.now(),
+        files
+      };
+      games.unshift(newGame);
+      saveGames();
+      renderLibrary();
+      showToast(`Imported "${title}" (${Object.keys(files).length} files)`);
+      if (autoPlay) openGame(newGame.id, true);
+    } catch (err) {
+      showToast('ZIP import failed: ' + err.message);
+    }
+  }
+
+  async function importZipIntoActiveGame(file) {
+    const g = getActiveGame();
+    if (!g) return;
+    try {
+      const files = await unpackZipToFiles(file);
+      Object.assign(g.files, files);
+      g.updatedAt = Date.now();
+      if (!tempGame || tempGame.id !== g.id) saveGames();
+      const entry = findEntryHtml(g.files);
+      if (!activeFile || !g.files[activeFile]) activeFile = entry || Object.keys(g.files)[0];
+      renderFileList();
+      loadActiveFileIntoEditor();
+      if (entry || document.getElementById('chkAutoRun').checked) runActiveGame();
+      showToast(`Unpacked ${Object.keys(files).length} files into project`);
+    } catch (err) {
+      showToast('ZIP unpack failed: ' + err.message);
+    }
+  }
+
+  async function exportGameZip(game) {
+    if (!game) return;
+    try {
+      const zip = new JSZip();
+      for (const [path, content] of Object.entries(game.files)) {
+        if (isDataUrl(content)) {
+          const b64 = content.split(',')[1] || '';
+          zip.file(path, b64, { base64: true });
+        } else {
+          zip.file(path, content);
+        }
+      }
+      const blob = await zip.generateAsync({ type: 'blob' });
+      const slug = game.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'game';
+      downloadBlob(blob, `${slug}.zip`);
+      showToast(`Exported ${slug}.zip (itch.io ready)`);
+    } catch (err) {
+      showToast('ZIP export failed: ' + err.message);
+    }
+  }
+
+  function exportStandaloneHtml(game) {
+    if (!game) return;
+    const filesJson = JSON.stringify(game.files).replace(/<\/script>/gi, '<\\/script>');
+    const standalone = `<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><title>${escapeHtml(game.title)}</title>
+<style>html,body,iframe{margin:0;padding:0;width:100%;height:100%;border:0;background:#000;overflow:hidden;}</style>
+</head><body><iframe id="f"></iframe><script>
+const FILES = ${filesJson};
+const MIME = ${JSON.stringify(MIME_TYPES)};
+function ext(p){const i=p.lastIndexOf('.');return i>=0?p.slice(i+1).toLowerCase():'';}
+function resPath(base,rel){
+  if(/^(https?:|data:|blob:)/i.test(rel))return null;
+  const c=rel.split('?')[0].split('#')[0];
+  const bp=base.includes('/')?base.split('/').slice(0,-1):[];
+  const pts=c.startsWith('/')?c.slice(1).split('/'):bp.concat(c.split('/'));
+  const o=[];for(const p of pts){if(!p||p==='.')continue;if(p==='..')o.pop();else o.push(p);}return o.join('/');
+}
+function d2b(d){const[h,b]=d.split(',');const m=(h.match(/:(.*?);/)||[])[1]||'application/octet-stream';const s=atob(b);const a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return new Blob([a],{type:m});}
+const map={};
+for(const[p,c]of Object.entries(FILES)){if(ext(p)==='js'||ext(p)==='mjs')continue;map[p]=URL.createObjectURL(c.startsWith('data:')?d2b(c):new Blob([c],{type:MIME[ext(p)]||'text/plain'}));}
+const jss=Object.keys(FILES).filter(p=>ext(p)==='js'||ext(p)==='mjs');
+for(let k=0;k<3;k++){for(const p of jss){const rw=FILES[p].replace(/(\\b(?:import|export)\\b[\\s\\S]*?\\bfrom\\s*|\\bimport\\s*\\(\\s*|\\bimport\\s+)(['"])(\\.{1,2}\\/[^'"]+|\\/[^'"]+)\\2/g,(f,pre,q,r)=>{const x=resPath(p,r);return x&&map[x]?pre+q+map[x]+q:f;});map[p]=URL.createObjectURL(new Blob([rw],{type:'application/javascript'}));}}
+let html=FILES['index.html']||'No index.html';
+html=html.replace(/(<(?:script|link|img|audio|video|source)\\b[^>]*?\\b(?:src|href)\\s*=\\s*)(['"])([^'"]+)\\2/gi,(f,pre,q,r)=>{const x=resPath('index.html',r);return x&&map[x]?pre+q+map[x]+q:f;});
+const shim='<script>(function(){const V='+JSON.stringify(map)+';function M(u){if(typeof u!=="string"||/^(https?:|data:|blob:)/i.test(u))return u;return V[u.replace(/^\\\\.\\\\//,"").replace(/^\\\\//,"").split("?")[0]]||u;}const F=fetch;window.fetch=function(i,n){if(typeof i==="string")i=M(i);return F.call(this,i,n);};})();<\\/script>';
+document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>','<head>'+shim):shim+html;
+<\/script></body></html>`;
+    const slug = game.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'game';
+    downloadBlob(new Blob([standalone], { type: 'text/html' }), `${slug}-standalone.html`);
+    showToast(`Exported ${slug}-standalone.html`);
+  }
+
+  function downloadBlob(blob, filename) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  }
+
+  /* ==================== EVENT BINDINGS ==================== */
+  window.addEventListener('message', e => {
+    if (!e.data || !e.data.__af) return;
+    if (e.data.type === 'console') appendConsole(e.data.payload.level, e.data.payload.text);
+    if (e.data.type === 'fps') fpsBadge.textContent = e.data.payload + ' FPS';
+  });
+
+  // Editor events
+  let autoRunTimer = null;
+  codeEditor.addEventListener('input', () => {
+    updateLineNumbers();
+    const g = getActiveGame();
+    if (!g || !activeFile) return;
+    g.files[activeFile] = codeEditor.value;
+    g.updatedAt = Date.now();
+    document.getElementById('saveStatus').textContent = 'Unsaved...';
+    clearTimeout(autoRunTimer);
+    autoRunTimer = setTimeout(() => {
+      saveGames();
+      document.getElementById('saveStatus').textContent = 'Saved';
+      if (document.getElementById('chkAutoRun').checked) runActiveGame();
+    }, 600);
+  });
+  codeEditor.addEventListener('scroll', () => { lineNumbers.scrollTop = codeEditor.scrollTop; });
+  codeEditor.addEventListener('keydown', e => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      const s = codeEditor.selectionStart, end = codeEditor.selectionEnd;
+      codeEditor.value = codeEditor.value.slice(0, s) + '  ' + codeEditor.value.slice(end);
+      codeEditor.selectionStart = codeEditor.selectionEnd = s + 2;
+      codeEditor.dispatchEvent(new Event('input'));
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      saveGames();
+      document.getElementById('saveStatus').textContent = 'Saved';
+      runActiveGame();
+      showToast('Saved & Running');
+    }
+  });
+
+  // Studio header
+  document.getElementById('btnBackLib').onclick = () => {
+    revokeBlobs();
+    gameFrame.srcdoc = '';
+    tempGame = null;
+    document.getElementById('btnSaveTempGame').classList.add('hidden');
+    studioView.classList.add('hidden');
+    libraryView.classList.remove('hidden');
+    renderLibrary();
+  };
+  document.getElementById('btnSaveTempGame').onclick = () => {
+    if (!tempGame) return;
+    const saved = { ...tempGame, id: uid(), updatedAt: Date.now() };
+    games.unshift(saved);
+    tempGame = null;
+    activeGameId = saved.id;
+    document.getElementById('btnSaveTempGame').classList.add('hidden');
+    saveGames();
+    showToast(`Saved "${saved.title}" to Library`);
+  };
+  gameTitleInput.addEventListener('change', () => {
+    const g = getActiveGame();
+    if (!g) return;
+    g.title = gameTitleInput.value.trim() || 'Untitled Game';
+    g.updatedAt = Date.now();
+    saveGames();
+  });
+  document.getElementById('btnRun').onclick = runActiveGame;
+  document.getElementById('btnPlayMode').onclick = () => {
+    const on = studioView.classList.toggle('play-mode');
+    document.getElementById('btnPlayMode').textContent = on ? 'Exit Play Mode' : 'Play Mode';
+  };
+  document.getElementById('btnExportZip').onclick = () => exportGameZip(getActiveGame());
+  document.getElementById('btnExportHtml').onclick = () => exportStandaloneHtml(getActiveGame());
+  document.getElementById('btnExportJson').onclick = () => {
+    const g = getActiveGame();
+    if (!g) return;
+    const slug = g.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'game';
+    downloadBlob(new Blob([JSON.stringify(g, null, 2)], { type: 'application/json' }), `${slug}.arcadeforge.json`);
+  };
+
+  // File Explorer buttons
+  document.getElementById('btnNewFile').onclick = () => {
+    const g = getActiveGame();
+    if (!g) return;
+    const path = prompt('New file path (e.g. js/enemy.js or data/config.json):');
+    if (!path) return;
+    const clean = path.trim().replace(/^\/+/, '');
+    if (!clean) return;
+    if (g.files[clean] !== undefined) return showToast('File already exists');
+    g.files[clean] = '';
+    activeFile = clean;
+    g.updatedAt = Date.now();
+    saveGames();
+    renderFileList();
+    loadActiveFileIntoEditor();
+  };
+
+  const inputUploadFiles = document.getElementById('inputUploadFiles');
+  document.getElementById('btnUploadFiles').onclick = () => inputUploadFiles.click();
+  inputUploadFiles.onchange = async () => {
+    await addUploadedFileList(inputUploadFiles.files);
+    inputUploadFiles.value = '';
+  };
+
+  async function addUploadedFileList(fileList) {
+    const g = getActiveGame();
+    if (!g || !fileList.length) return;
+    for (const f of fileList) {
+      if (f.name.toLowerCase().endsWith('.zip')) {
+        await importZipIntoActiveGame(f);
+        continue;
+      }
+      const path = (f.webkitRelativePath || f.name).replace(/^\/+/, '');
+      const content = await readFileAuto(f);
+      g.files[path] = content;
+      activeFile = path;
+    }
+    g.updatedAt = Date.now();
+    saveGames();
+    renderFileList();
+    loadActiveFileIntoEditor();
+    if (document.getElementById('chkAutoRun').checked) runActiveGame();
+    showToast('Files added to project');
+  }
+
+  function readFileAuto(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = reject;
+      reader.onload = () => resolve(reader.result);
+      if (isBinaryPath(file.name)) reader.readAsDataURL(file);
+      else reader.readAsText(file);
+    });
+  }
+
+  const inputStudioZip = document.getElementById('inputStudioZip');
+  document.getElementById('btnStudioImportZip').onclick = () => inputStudioZip.click();
+  inputStudioZip.onchange = async () => {
+    if (inputStudioZip.files[0]) await importZipIntoActiveGame(inputStudioZip.files[0]);
+    inputStudioZip.value = '';
+  };
+
+  // Drag & drop on Studio File Explorer
+  const fileExplorer = document.getElementById('fileExplorer');
+  fileExplorer.addEventListener('dragover', e => { e.preventDefault(); fileExplorer.classList.add('drag-over'); });
+  fileExplorer.addEventListener('dragleave', () => fileExplorer.classList.remove('drag-over'));
+  fileExplorer.addEventListener('drop', async e => {
+    e.preventDefault();
+    fileExplorer.classList.remove('drag-over');
+    if (e.dataTransfer.files.length) await addUploadedFileList(e.dataTransfer.files);
+  });
+
+  // Library direct run, import & drag-and-drop
+  const inputLibRunZip = document.getElementById('inputLibRunZip');
+  document.getElementById('btnLibRunZip').onclick = () => inputLibRunZip.click();
+  inputLibRunZip.onchange = async () => {
+    if (inputLibRunZip.files[0]) await runZipFileDirectly(inputLibRunZip.files[0]);
+    inputLibRunZip.value = '';
+  };
+
+  const inputLibZip = document.getElementById('inputLibZip');
+  document.getElementById('btnLibImportZip').onclick = () => inputLibZip.click();
+  inputLibZip.onchange = async () => {
+    if (inputLibZip.files[0]) await importZipAsNewGame(inputLibZip.files[0]);
+    inputLibZip.value = '';
+  };
+
+  const inputLibJson = document.getElementById('inputLibJson');
+  document.getElementById('btnLibImportJson').onclick = () => inputLibJson.click();
+  inputLibJson.onchange = async () => {
+    const f = inputLibJson.files[0];
+    if (f) await importJsonGame(f);
+    inputLibJson.value = '';
+  };
+
+  async function importJsonGame(file) {
+    try {
+      const data = JSON.parse(await file.text());
+      if (!data.files || typeof data.files !== 'object') throw new Error('Invalid project JSON');
+      data.id = uid();
+      data.updatedAt = Date.now();
+      games.unshift(data);
+      saveGames();
+      renderLibrary();
+      showToast(`Imported "${data.title || 'Game'}"`);
+    } catch (e) {
+      showToast('JSON import failed: ' + e.message);
+    }
+  }
+
+  let libDragDepth = 0;
+  const libDropOverlay = document.getElementById('libDropOverlay');
+  libraryView.addEventListener('dragenter', e => { e.preventDefault(); libDragDepth++; libDropOverlay.classList.remove('hidden'); });
+  libraryView.addEventListener('dragover', e => e.preventDefault());
+  libraryView.addEventListener('dragleave', () => { libDragDepth = Math.max(0, libDragDepth - 1); if (!libDragDepth) libDropOverlay.classList.add('hidden'); });
+  libraryView.addEventListener('drop', async e => {
+    e.preventDefault(); libDragDepth = 0; libDropOverlay.classList.add('hidden');
+    const dropped = Array.from(e.dataTransfer.files);
+    if (dropped.length === 1 && dropped[0].name.toLowerCase().endsWith('.zip')) {
+      await runZipFileDirectly(dropped[0]);
+      return;
+    }
+    for (const f of dropped) {
+      if (f.name.toLowerCase().endsWith('.zip')) await importZipAsNewGame(f);
+      else if (f.name.toLowerCase().endsWith('.json')) await importJsonGame(f);
+    }
+  });
+
+  // Viewport & Gamepad & Console
+  document.getElementById('viewportPreset').onchange = e => {
+    gameFrame.className = e.target.value === 'fit' ? '' : 'preset-' + e.target.value;
+  };
+  document.getElementById('btnToggleGamepad').onclick = () => {
+    document.getElementById('gamepadBar').classList.toggle('hidden');
+  };
+  document.getElementById('btnClearConsole').onclick = () => { consoleLogs.innerHTML = ''; };
+  document.getElementById('consoleHeader').onclick = () => {
+    const p = document.getElementById('consolePane');
+    p.classList.toggle('collapsed');
+    document.getElementById('consoleToggleIcon').innerHTML = p.classList.contains('collapsed') ? '&#9652;' : '&#9662;';
+  };
+
+  document.querySelectorAll('.gp-btn').forEach(btn => {
+    const key = btn.dataset.key;
+    const send = (type) => {
+      try { gameFrame.contentWindow.postMessage({ __afKey: true, eventType: type, key }, '*'); } catch(e) {}
+    };
+    btn.addEventListener('pointerdown', e => { e.preventDefault(); btn.classList.add('pressed'); send('keydown'); });
+    const up = () => { btn.classList.remove('pressed'); send('keyup'); };
+    btn.addEventListener('pointerup', up);
+    btn.addEventListener('pointerleave', up);
+  });
+
+  // New Game Modal
+  const newGameModal = document.getElementById('newGameModal');
+  document.getElementById('btnNewGame').onclick = () => {
+    document.getElementById('newGameTitle').value = '';
+    document.getElementById('newGameDesc').value = '';
+    newGameModal.classList.remove('hidden');
+    document.getElementById('newGameTitle').focus();
+  };
+  document.getElementById('btnCancelNewGame').onclick = () => newGameModal.classList.add('hidden');
+  document.getElementById('btnConfirmNewGame').onclick = () => {
+    const title = document.getElementById('newGameTitle').value.trim() || 'New Arcade Game';
+    const desc = document.getElementById('newGameDesc').value.trim() || 'Custom multi-file game.';
+    const tpl = document.getElementById('newGameTemplate').value;
+    let files = {};
+    if (tpl === 'canvas') {
+      files = {
+        'index.html': `<!DOCTYPE html>\n<html><head><meta charset="UTF-8"><link rel="stylesheet" href="./style.css"></head>\n<body><canvas id="c" width="600" height="400"></canvas><script type="module" src="./main.js"><\/script></body></html>`,
+        'style.css': `body{margin:0;background:#090d16;display:grid;place-items:center;height:100vh;}canvas{border:2px solid #38bdf8;border-radius:8px;}`,
+        'main.js': `const c=document.getElementById('c'),ctx=c.getContext('2d');\nlet x=300,y=200,vx=180,vy=140,last=performance.now();\nfunction loop(now){const dt=(now-last)/1000;last=now;x+=vx*dt;y+=vy*dt;if(x<20||x>580)vx*=-1;if(y<20||y>380)vy*=-1;ctx.fillStyle='#090d16';ctx.fillRect(0,0,600,400);ctx.fillStyle='#38bdf8';ctx.beginPath();ctx.arc(x,y,18,0,Math.PI*2);ctx.fill();requestAnimationFrame(loop);}\nrequestAnimationFrame(loop);`
+      };
+    } else if (tpl === 'json') {
+      files = {
+        'index.html': `<!DOCTYPE html><html><body style="background:#0b101b;color:#fff;font-family:monospace;padding:24px;"><h2 id="t">Loading...</h2><script type="module" src="./app.js"><\/script></body></html>`,
+        'data.json': `{\n  "message": "Hello from virtual data.json!"\n}`,
+        'app.js': `const r = await fetch('./data.json');\nconst d = await r.json();\ndocument.getElementById('t').textContent = d.message;`
+      };
+    } else {
+      files = {
+        'index.html': `<!DOCTYPE html><html><body style="background:#0b101b;color:#fff;font-family:sans-serif;padding:24px;"><h1>${escapeHtml(title)}</h1></body></html>`
+      };
+    }
+    const g = { id: uid(), title, description: desc, updatedAt: Date.now(), files };
+    games.unshift(g);
+    saveGames();
+    newGameModal.classList.add('hidden');
+    openGame(g.id, false);
+  };
+
+  // Boot
+  loadGames();
+  renderLibrary();
+  const zipParam = new URLSearchParams(window.location.search).get('zip');
+  if (zipParam) runZipFromUrl(zipParam);
+})();
+</script>
 </body>
 </html>

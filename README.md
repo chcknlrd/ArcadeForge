@@ -1,19 +1,37 @@
-# ArcadeForge — Local & GitHub Pages Multi-File Game Runner
+# ArcadeForge
 
-A zero-dependency, browser-based multi-file game runner and studio built for HTML5/JavaScript games. Pick files or a folder directly from your Mac (or PC) and play immediately, with persistent multi-game storage powered by IndexedDB.
+**ArcadeForge** is a zero-build, single-file, in-browser **Multi-File Web Game IDE & Runner**. Drop in multi-file HTML5/JS games, edit scripts and JSON data live, preview image/audio assets, and run everything inside a sandboxed virtual file system—no local dev server required.
 
 ## Features
-- **One-Click Mac File & Folder Launch**: Click **Select Files & Play** or **Select Folder & Play** to open Finder, pick your game files, and run them immediately.
-- **Drag & Drop Support**: Drag files or entire folders directly onto the window.
-- **Multi-File Runtime Engine**: Supports ES Modules (`import`/`export`), relative CSS `url(...)`, `fetch()`, `XMLHttpRequest`, `new Image()`, and `new Audio()` across nested folders.
-- **Auto HTML Wrapper**: Even if you only select `.js` / `.css` files without an `index.html`, ArcadeForge automatically wraps and runs them.
-- **Multi-Game Library**: Saves multiple games locally in your browser's IndexedDB (including images, sprites, audio, and JSON data).
-- **Studio & Debug Tools**: Built-in code editor (`Cmd+S` / `Ctrl+S` to save & re-run), asset viewer, live FPS counter, debug console, viewport presets, fullscreen mode, on-screen gamepad, and standalone `.html` export.
 
-## How to Host on GitHub Pages
-1. Create a new repository on [GitHub](https://github.com/new).
-2. Unzip `arcadeforge-github.zip` and upload all files (`index.html`, `.nojekyll`, `README.md`, `css/`, `js/`) to the root of your repository.
-3. In your repository on GitHub, go to **Settings** → **Pages**.
-4. Under **Build and deployment** → **Source**, select **Deploy from a branch**.
-5. Choose the `main` branch and `/ (root)` folder, then click **Save**.
-6. Wait ~1 minute and visit `https://<your-username>.github.io/<your-repo-name>/`.
+- **Multi-File Runtime Engine**: Converts project files into Blob URLs on the fly, rewrites relative ES Module `import`/`export` statements, and intercepts `fetch()`, `XMLHttpRequest`, `Image`, and `Audio` paths.
+- **Multi-Game Library**: Store, clone, rename, and organize multiple games locally in `localStorage`.
+- **Instant `.zip` Runner, Import & itch.io-Ready Export**:
+  - Click **▶ Run .zip** (or drag and drop a `.zip` onto the Library) to unpack and launch any web game archive immediately in Play Mode—even large archives that exceed `localStorage` limits, with an optional **Save to Library** button.
+  - Launch remote `.zip` archives directly via URL query parameter: `index.html?zip=https://example.com/game.zip`.
+  - Smart entry-point detection (`index.html`, nested `dist/index.html`, or any `.html` file), CSS `url()`/`@import` rewriting, binary asset auto-detection (`.wasm`, audio, video, fonts, models), and a built-in offline ZIP reader fallback when the JSZip CDN is unavailable.
+  - Automatically strips wrapping root folders and ignores `__MACOSX/` and `.DS_Store`.
+  - Export clean `.zip` bundles ready for upload to itch.io, or export a single standalone `.html` build.
+- **Studio Workspace**:
+  - Drag-and-drop File Explorer with multi-file upload and inline binary asset previews (images & audio).
+  - Line-numbered code editor with `Ctrl+S` save & auto-run.
+  - Viewport presets (`Fit`, `16:9`, `4:3`, `Mobile`), live FPS counter, toggleable On-Screen Gamepad, and collapsible Debug Console.
+- **Pre-Loaded Demo Games**: Includes **Neon Invaders** (6-file ES module arcade shooter with Web Audio SFX) and **Cyber Maze** (multi-file maze loading `data/levels.json` via `fetch()`).
+
+## Quick Start
+
+1. Open `index.html` directly in any modern browser, **or**
+2. Deploy instantly to **GitHub Pages**:
+   - Push this repository to GitHub.
+   - Go to **Settings -> Pages**.
+   - Under **Source**, select your main branch and `/ (root)`.
+   - Save and visit your live ArcadeForge URL!
+
+## Tech Stack
+
+- Pure HTML5, CSS3, and Vanilla JavaScript (zero build step)
+- [JSZip](https://stuk.github.io/jszip/) (loaded via CDN for `.zip` import/export)
+
+## License
+
+MIT License — see [LICENSE](./LICENSE).
