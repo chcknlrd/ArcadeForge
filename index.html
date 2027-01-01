@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>ArcadeForge — Multi-File Web Game IDE &amp; Runner</title>
+<title>ArcadeForge — Play, Share &amp; Create Web Games</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2338bdf8'/%3E%3Cstop offset='50%25' stop-color='%236366f1'/%3E%3Cstop offset='100%25' stop-color='%23ec4899'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%230b0f17'/%3E%3Cpolygon points='32,6 56,19 56,45 32,58 8,45 8,19' fill='url(%23g)'/%3E%3Cpath d='M22 38l4-14h12l4 14-6-3-4 4-4-4z' fill='%230b0f17'/%3E%3Ccircle cx='28' cy='29' r='2.4' fill='%2338bdf8'/%3E%3Ccircle cx='36' cy='29' r='2.4' fill='%23f472b6'/%3E%3C/svg%3E" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -67,16 +68,32 @@
     flex-wrap: wrap;
   }
   .brand {
-    display: flex; align-items: center; gap: 12px;
+    display: flex; align-items: center; gap: 12px; user-select: none;
   }
   .brand-logo {
-    width: 38px; height: 38px; border-radius: 10px;
-    background: linear-gradient(135deg, #38bdf8, #8b5cf6);
-    display: grid; place-items: center; font-weight: 900; font-size: 18px; color: #fff;
-    box-shadow: 0 0 20px rgba(56,189,248,0.28);
+    width: 44px; height: 44px; border-radius: 12px;
+    background: radial-gradient(circle at 30% 20%, rgba(56,189,248,0.28), rgba(11,15,23,0.95) 72%);
+    border: 1px solid rgba(56,189,248,0.45);
+    display: grid; place-items: center; position: relative; overflow: hidden;
+    box-shadow: 0 0 18px rgba(56,189,248,0.32), 0 0 32px rgba(139,92,246,0.2), inset 0 1px 0 rgba(255,255,255,0.2);
+    transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
   }
-  .brand h1 { font-size: 19px; letter-spacing: -0.3px; }
-  .brand p { font-size: 12px; color: var(--text-dim); }
+  .brand:hover .brand-logo {
+    transform: translateY(-1px) scale(1.04);
+    border-color: #38bdf8;
+    box-shadow: 0 0 24px rgba(56,189,248,0.55), 0 0 40px rgba(236,72,153,0.28), inset 0 1px 0 rgba(255,255,255,0.3);
+  }
+  .brand-logo svg { width: 34px; height: 34px; display: block; filter: drop-shadow(0 2px 6px rgba(56,189,248,0.45)); }
+  .brand h1 {
+    font-size: 20px; font-weight: 900; letter-spacing: -0.5px; line-height: 1.1;
+    background: linear-gradient(90deg, #ffffff 0%, #bae6fd 55%, #c4b5fd 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .brand h1 .brand-forge {
+    background: linear-gradient(90deg, #38bdf8 0%, #a78bfa 55%, #f472b6 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .brand p { font-size: 11.5px; color: var(--text-dim); letter-spacing: 0.1px; }
   .lib-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
   .lib-body {
@@ -535,9 +552,35 @@
 <div id="libraryView">
   <header class="lib-header">
     <div class="brand" id="brandHomeBtn" style="cursor:pointer;">
-      <div class="brand-logo">AF</div>
+      <div class="brand-logo">
+        <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <defs>
+            <linearGradient id="afHexGrad" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#38bdf8"/>
+              <stop offset="52%" stop-color="#818cf8"/>
+              <stop offset="100%" stop-color="#ec4899"/>
+            </linearGradient>
+            <linearGradient id="afSparkGrad" x1="32" y1="8" x2="32" y2="26" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#fef08a"/>
+              <stop offset="100%" stop-color="#38bdf8"/>
+            </linearGradient>
+          </defs>
+          <!-- Outer Neon Hexagon Shield -->
+          <polygon points="32,4 56,18 56,46 32,60 8,46 8,18" fill="rgba(15,23,42,0.85)" stroke="url(#afHexGrad)" stroke-width="3.2" stroke-linejoin="round"/>
+          <!-- Forge Spark / Lightning Crest -->
+          <path d="M33.5 11L27 22H32.5L30.5 29L38 18.5H32.5L33.5 11Z" fill="url(#afSparkGrad)"/>
+          <!-- Stylized Arcade Gamepad Silhouette -->
+          <path d="M18.5 31.5C18.5 28.5 21 26.5 24 26.5H40C43 26.5 45.5 28.5 45.5 31.5L47.5 42.5C48 45.2 45.8 47.5 43.2 47.5C41.4 47.5 39.8 46.5 39 44.9L36.8 41H27.2L25 44.9C24.2 46.5 22.6 47.5 20.8 47.5C18.2 47.5 16 45.2 16.5 42.5L18.5 31.5Z" fill="url(#afHexGrad)"/>
+          <!-- D-Pad -->
+          <path d="M24 31.5V37.5M21 34.5H27" stroke="#0b0f17" stroke-width="2.6" stroke-linecap="round"/>
+          <!-- Action Buttons -->
+          <circle cx="40.5" cy="32.5" r="2" fill="#0b0f17"/>
+          <circle cx="37" cy="36" r="2" fill="#0b0f17"/>
+          <circle cx="43.5" cy="35.8" r="1.7" fill="#fef08a"/>
+        </svg>
+      </div>
       <div>
-        <h1>ArcadeForge</h1>
+        <h1>Arcade<span class="brand-forge">Forge</span></h1>
         <p>Play, Share &amp; Create Web Games</p>
       </div>
     </div>
@@ -905,9 +948,7 @@
       </div>
     </div>
 
-    <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-dim);cursor:pointer;">
-      <input type="checkbox" id="postAllowStudio" /> Allow players to open/remix code in Studio
-    </label>
+
 
     <div class="modal-actions">
       <button class="btn" id="btnCancelPost">Cancel</button>
@@ -2495,6 +2536,9 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     watchLoading.textContent = 'Loading game...';
     activeWatchGame = null;
     activeWatchFiles = null;
+    document.getElementById('btnUpdatePublished').classList.add('hidden');
+    document.getElementById('btnDeletePublished').classList.add('hidden');
+    document.getElementById('btnWatchRemix').classList.add('hidden');
 
     try {
       const docRef = fbDb.collection('games').doc(gameId);
@@ -2539,7 +2583,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
       const isOwner = !!(currentProfile && currentProfile.uid === g.authorId);
       document.getElementById('btnUpdatePublished').classList.toggle('hidden', !isOwner);
       document.getElementById('btnDeletePublished').classList.toggle('hidden', !isOwner);
-      document.getElementById('btnWatchRemix').classList.toggle('hidden', !(isOwner || g.allowStudio));
+      document.getElementById('btnWatchRemix').classList.toggle('hidden', !isOwner);
       updateFavoriteBtnUI();
 
       // Increment play count
@@ -2601,6 +2645,9 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   };
   document.getElementById('btnWatchRemix').onclick = async () => {
     if (!activeWatchGame || !activeWatchFiles) return;
+    if (!currentProfile || currentProfile.uid !== activeWatchGame.authorId) {
+      return showToast('Only the creator can open this game in Studio');
+    }
     const copy = {
       id: uid(),
       title: activeWatchGame.title + ' (Remix)',
@@ -2796,6 +2843,9 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
 
   document.getElementById('btnUpdatePublished').onclick = () => {
     if (!activeWatchGame) return;
+    if (!currentProfile || currentProfile.uid !== activeWatchGame.authorId) {
+      return showToast('Only the creator can update this game');
+    }
     openUpdateModal(activeWatchGame);
   };
 
@@ -3179,7 +3229,6 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     document.getElementById('postTitle').value = '';
     document.getElementById('postDesc').value = '';
     document.getElementById('postCategory').value = 'Arcade';
-    document.getElementById('postAllowStudio').checked = false;
 
     populatePostSources(false);
 
@@ -3212,7 +3261,6 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     document.getElementById('postTitle').value = pubGame.title || '';
     document.getElementById('postDesc').value = pubGame.description || '';
     document.getElementById('postCategory').value = pubGame.category || 'Arcade';
-    document.getElementById('postAllowStudio').checked = !!pubGame.allowStudio;
 
     populatePostSources(true);
     postSourceSelect.value = '__keep__';
@@ -3312,7 +3360,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     const title = document.getElementById('postTitle').value.trim();
     const description = document.getElementById('postDesc').value.trim();
     const category = document.getElementById('postCategory').value;
-    const allowStudio = document.getElementById('postAllowStudio').checked;
+    const allowStudio = false;
 
     const isUpdate = !!editingPublishedGame;
     let filesToPublish = null;
