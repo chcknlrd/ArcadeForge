@@ -524,6 +524,12 @@
   .yt-author { font-size: 12px; color: var(--text-dim); margin-bottom: 3px; display: inline-block; }
   .yt-author:hover { color: var(--accent); text-decoration: underline; }
   .yt-stats { font-size: 11px; color: var(--text-dim); display: flex; gap: 10px; align-items: center; }
+  .yt-creator-bar {
+    padding: 9px 12px; border-top: 1px solid var(--border);
+    background: rgba(0,0,0,0.16); display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .manage-actions-grid { display: flex; flex-direction: column; gap: 8px; }
+  .manage-actions-grid .btn { justify-content: flex-start; padding: 10px 14px; font-size: 13px; }
 
   /* Animated Loading Skeletons */
   @keyframes afShimmer {
@@ -1141,6 +1147,26 @@
     </div>
     <div class="modal-actions">
       <button class="btn" id="btnClosePlaylistModal">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== MANAGE PUBLISHED GAME MODAL (CREATOR PROFILE) ==================== -->
+<div class="modal-backdrop hidden" id="manageGameModal">
+  <div class="modal">
+    <div>
+      <h3 id="manageGameTitle" style="margin-bottom:4px;">Manage Game</h3>
+      <div id="manageGameMeta" style="font-size:12px;color:var(--text-dim);"></div>
+    </div>
+    <div class="manage-actions-grid">
+      <button class="btn btn-primary" id="btnManageUpdate">&#8635; Update Game / Edit Details &amp; Files</button>
+      <button class="btn" id="btnManageStudio">&lt;/&gt; Open in Studio (Edit Code)</button>
+      <button class="btn" id="btnManageShare">&#128279; Copy Share Link</button>
+      <button class="btn btn-green" id="btnManagePlay">&#9654; Play Game</button>
+      <button class="btn btn-danger" id="btnManageDelete">&#128465; Delete Published Game</button>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="btnCloseManageModal">Close</button>
     </div>
   </div>
 </div>
@@ -2784,7 +2810,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   }
   document.getElementById('postCategory').addEventListener('change', renderPostExtraCats);
 
-  function buildCommunityCard(g) {
+  function buildCommunityCard(g, opts = {}) {
     const card = document.createElement('div');
     card.className = 'yt-card';
     const avColor = g.authorColor || pickAvatarColor(g.authorName || 'P');
@@ -2815,11 +2841,33 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
           </div>
         </div>
       </div>
+      ${opts.showOwnerEdit ? `
+      <div class="yt-creator-bar">
+        <span class="version-pill">${escapeHtml(g.version || 'v1.0')}</span>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-primary btn-sm" data-card-edit>&#9998; Edit</button>
+          <button class="btn btn-green btn-sm" data-card-play>&#9654; Play</button>
+        </div>
+      </div>` : ''}
     `;
     card.querySelector('.yt-author').onclick = e => {
       e.stopPropagation();
       switchTab('channel', g.authorId);
     };
+    const editBtn = card.querySelector('[data-card-edit]');
+    if (editBtn) {
+      editBtn.onclick = e => {
+        e.stopPropagation();
+        openManageGameModal(g);
+      };
+    }
+    const playBtn = card.querySelector('[data-card-play]');
+    if (playBtn) {
+      playBtn.onclick = e => {
+        e.stopPropagation();
+        openWatchGame(g.id);
+      };
+    }
     card.onclick = () => openWatchGame(g.id);
     return card;
   }
@@ -3516,12 +3564,128 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
       if (!channelGames.length) {
         grid.innerHTML = `<div class="empty-library">${isMe ? 'You haven\'t posted any games yet. Click "+ Post Game" to share your first game!' : 'This channel hasn\'t posted any games yet.'}</div>`;
       } else {
-        channelGames.forEach(g => grid.appendChild(buildCommunityCard(g)));
+        channelGames.forEach(g => grid.appendChild(buildCommunityCard(g, { showOwnerEdit: isMe })));
       }
     } catch (e) {
       hero.innerHTML = `<div style="color:var(--red);">Could not load channel: ${escapeHtml(e.message)}</div>`;
     }
   }
+
+  /* ==================== MANAGE PUBLISHED GAME MODAL (NO PLAY NEEDED) ==================== */
+  const manageGameModal = document.getElementById('manageGameModal');
+  let managingGame = null;
+
+  async function fetchPublishedGameFiles(gameId) {
+    const chunksSnap = await fbDb.collection('games').doc(gameId).collection('chunks').orderBy('index').get();
+    let b64 = '';
+    chunksSnap.forEach(c => { b64 += c.data().data || ''; });
+    if (!b64) throw new Error('Game files are missing.');
+    const binStr = atob(b64);
+    const bytes = new Uint8Array(binStr.length);
+    for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+    return await unpackZipToFiles(new Blob([bytes], { type: 'application/zip' }));
+  }
+
+  async function deletePublishedGameById(gameObj) {
+    if (!gameObj || !currentProfile || currentProfile.uid !== gameObj.authorId) {
+      showToast('Only the creator can delete this game');
+      return false;
+    }
+    if (!confirm(`Delete "${gameObj.title}" from the community?`)) return false;
+    const id = gameObj.id;
+    const chunks = await fbDb.collection('games').doc(id).collection('chunks').get();
+    const batch = fbDb.batch();
+    chunks.forEach(c => batch.delete(c.ref));
+    batch.delete(fbDb.collection('games').doc(id));
+    await batch.commit();
+    communityGames = communityGames.filter(x => x.id !== id);
+    return true;
+  }
+
+  function openManageGameModal(g) {
+    if (!currentProfile || currentProfile.uid !== g.authorId) {
+      return showToast('Only the creator can edit this game');
+    }
+    managingGame = g;
+    document.getElementById('manageGameTitle').textContent = g.title || 'Manage Game';
+    document.getElementById('manageGameMeta').textContent =
+      `${g.version || 'v1.0'} • ${g.plays || 0} plays • ${g.likes || 0} likes • ${g.commentCount || 0} comments`;
+    manageGameModal.classList.remove('hidden');
+  }
+
+  document.getElementById('btnCloseManageModal').onclick = () => {
+    manageGameModal.classList.add('hidden');
+    managingGame = null;
+  };
+
+  document.getElementById('btnManageUpdate').onclick = () => {
+    if (!managingGame) return;
+    const target = managingGame;
+    manageGameModal.classList.add('hidden');
+    openUpdateModal(target);
+  };
+
+  document.getElementById('btnManageStudio').onclick = async () => {
+    if (!managingGame) return;
+    const target = managingGame;
+    const btn = document.getElementById('btnManageStudio');
+    btn.disabled = true;
+    btn.textContent = 'Loading files into Studio...';
+    try {
+      const files = await fetchPublishedGameFiles(target.id);
+      const copy = {
+        id: uid(),
+        title: target.title,
+        description: target.description || '',
+        updatedAt: Date.now(),
+        files
+      };
+      games.unshift(copy);
+      await saveGames();
+      manageGameModal.classList.add('hidden');
+      managingGame = null;
+      openGame(copy.id, false);
+      showToast('Opened in Studio');
+    } catch (e) {
+      showToast('Could not open in Studio: ' + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '&lt;/&gt; Open in Studio (Edit Code)';
+    }
+  };
+
+  document.getElementById('btnManageShare').onclick = () => {
+    if (!managingGame) return;
+    const url = `${location.origin}${location.pathname}?play=${encodeURIComponent(managingGame.id)}`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(() => showToast('Game link copied!')).catch(() => prompt('Copy game link:', url));
+    } else {
+      prompt('Copy game link:', url);
+    }
+  };
+
+  document.getElementById('btnManagePlay').onclick = () => {
+    if (!managingGame) return;
+    const id = managingGame.id;
+    manageGameModal.classList.add('hidden');
+    managingGame = null;
+    openWatchGame(id);
+  };
+
+  document.getElementById('btnManageDelete').onclick = async () => {
+    if (!managingGame) return;
+    try {
+      const deleted = await deletePublishedGameById(managingGame);
+      if (!deleted) return;
+      manageGameModal.classList.add('hidden');
+      managingGame = null;
+      showToast('Game deleted');
+      if (activeTab === 'channel' && activeChannelUid) loadChannelPage(activeChannelUid);
+      else renderCommunityFeed();
+    } catch (e) {
+      showToast('Delete failed: ' + e.message);
+    }
+  };
 
   /* ==================== POST / PUBLISH GAME MODAL ==================== */
   const postGameModal = document.getElementById('postGameModal');
@@ -3799,7 +3963,11 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
         postGameModal.classList.add('hidden');
         showToast(`Updated "${title}" (${version})!`);
         await loadCommunityFeed();
-        openWatchGame(updatedId);
+        if (!watchView.classList.contains('hidden')) {
+          openWatchGame(updatedId);
+        } else if (activeTab === 'channel' && activeChannelUid) {
+          loadChannelPage(activeChannelUid);
+        }
       } else {
         const gameRef = fbDb.collection('games').doc();
         await gameRef.set({
