@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ArcadeForge — Multi-File Game Runner</title>
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <!-- Hidden native file pickers (Mac Finder / Windows Explorer) -->
+  <input id="quick-files-input" type="file" multiple hidden />
+  <input id="quick-folder-input" type="file" webkitdirectory directory multiple hidden />
+  <input id="project-files-input" type="file" multiple hidden />
+  <input id="project-folder-input" type="file" webkitdirectory directory multiple hidden />
+  <input id="import-json-input" type="file" accept=".json,application/json" hidden />
+
+  <!-- Drag & Drop Overlay -->
+  <div id="drop-overlay" class="drop-overlay hidden">
+    <div class="drop-overlay-card">
+      <div class="drop-icon">📂</div>
+      <h2>Drop Game Files or Folder</h2>
+      <p id="drop-overlay-hint">Release to load and run your game immediately</p>
+    </div>
+  </div>
+
+  <!-- Top Navigation Bar -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <button id="btn-home" class="brand" title="Back to Game Library">
+        <span class="brand-logo">▶</span>
+        <span class="brand-name">ArcadeForge</span>
+      </button>
+      <div id="active-project-bar" class="active-project-bar hidden">
+        <span class="divider">/</span>
+        <input id="project-title-input" class="project-title-input" type="text" value="" aria-label="Game name" />
+      </div>
+    </div>
+
+    <div class="topbar-center">
+      <div id="mode-switcher" class="segmented-control hidden">
+        <button id="btn-mode-play" class="seg-btn active">Play</button>
+        <button id="btn-mode-studio" class="seg-btn">Studio</button>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <button id="btn-quick-files" class="btn btn-primary" title="Open Finder to select game files and run immediately">
+        📄 Open Files &amp; Run
+      </button>
+      <button id="btn-quick-folder" class="btn btn-accent" title="Open Finder to select a game folder and run immediately">
+        📁 Open Folder &amp; Run
+      </button>
+    </div>
+  </header>
+
+  <!-- VIEW 1: LIBRARY VIEW -->
+  <main id="library-view" class="library-view">
+    <section class="library-header">
+      <div>
+        <h1>Game Library</h1>
+        <p class="subtitle">Select files or a folder from your Mac to play immediately, or open a saved game below.</p>
+      </div>
+      <div class="library-actions">
+        <button id="btn-new-empty" class="btn btn-secondary">+ New Blank Game</button>
+        <button id="btn-import-json" class="btn btn-secondary">Import .json</button>
+      </div>
+    </section>
+
+    <!-- Empty State -->
+    <section id="empty-state" class="empty-state hidden">
+      <div class="empty-card">
+        <div class="empty-glyph">🎮</div>
+        <h2>No Games Saved Yet</h2>
+        <p>
+          Click a button below to open Finder on your Mac, select your game files (HTML, JS, CSS, images, audio, JSON) or an entire folder, and ArcadeForge will run them right away.
+        </p>
+        <div class="empty-buttons">
+          <button id="btn-empty-files" class="btn btn-primary btn-lg">📄 Select Files &amp; Run</button>
+          <button id="btn-empty-folder" class="btn btn-accent btn-lg">📁 Select Folder &amp; Run</button>
+        </div>
+        <div class="empty-hint">
+          Or drag &amp; drop files or a folder anywhere on this window. Everything is saved locally in your browser.
+        </div>
+      </div>
+    </section>
+
+    <!-- Saved Games Grid -->
+    <section id="games-grid" class="games-grid"></section>
+  </main>
+
+  <!-- VIEW 2: WORKSPACE (PLAY / STUDIO) -->
+  <main id="workspace-view" class="workspace-view hidden">
+    <!-- Left Sidebar: File Explorer (visible in Studio mode) -->
+    <aside id="sidebar-panel" class="sidebar-panel">
+      <div class="panel-header">
+        <span class="panel-title">FILES</span>
+        <div class="panel-actions">
+          <button id="btn-new-file" class="icon-btn" title="New file">+📄</button>
+          <button id="btn-add-files" class="icon-btn" title="Add files from Mac">⬆📄</button>
+          <button id="btn-add-folder" class="icon-btn" title="Add folder from Mac">⬆📁</button>
+        </div>
+      </div>
+
+      <div class="entry-selector-row">
+        <label for="entry-file-select">Entry:</label>
+        <select id="entry-file-select" class="select-sm"></select>
+      </div>
+
+      <div id="file-tree" class="file-tree"></div>
+
+      <div class="sidebar-footer">
+        <button id="btn-export-html" class="btn btn-secondary btn-sm btn-block">Export Single .html</button>
+        <button id="btn-export-json" class="btn btn-secondary btn-sm btn-block">Export .json Backup</button>
+      </div>
+    </aside>
+
+    <!-- Middle Panel: Code Editor / Asset Preview (visible in Studio mode) -->
+    <section id="editor-panel" class="editor-panel">
+      <div class="panel-header">
+        <span id="current-file-label" class="panel-title">No file selected</span>
+        <div class="panel-actions">
+          <span id="save-status" class="save-status">Saved</span>
+          <button id="btn-save-run" class="btn btn-primary btn-xs" title="Save &amp; Run (Cmd/Ctrl+S)">Save &amp; Run</button>
+        </div>
+      </div>
+
+      <div id="code-editor-wrap" class="code-editor-wrap hidden">
+        <div id="line-numbers" class="line-numbers" aria-hidden="true">1</div>
+        <textarea id="code-editor" class="code-editor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+      </div>
+
+      <div id="asset-preview-wrap" class="asset-preview-wrap hidden"></div>
+
+      <div id="editor-empty-wrap" class="editor-empty-wrap">
+        <p>Select a file from the left panel to edit or preview it, or add files from your Mac.</p>
+      </div>
+    </section>
+
+    <!-- Right / Main Panel: Game Runner & Console -->
+    <section id="runner-panel" class="runner-panel">
+      <div class="runner-toolbar">
+        <div class="runner-controls-left">
+          <button id="btn-run-game" class="btn btn-success btn-sm">▶ Run / Restart</button>
+          <button id="btn-stop-game" class="btn btn-danger btn-sm">■ Stop</button>
+          <span id="fps-badge" class="badge">FPS: --</span>
+        </div>
+
+        <div class="runner-controls-right">
+          <select id="viewport-preset" class="select-sm" title="Viewport size">
+            <option value="auto">Fit Window</option>
+            <option value="16:9">16:9 (1280×720)</option>
+            <option value="4:3">4:3 (800×600)</option>
+            <option value="mobile">Mobile (390×680)</option>
+          </select>
+          <button id="btn-toggle-gamepad" class="btn btn-secondary btn-sm" title="Toggle On-Screen Gamepad">🎮 Pad</button>
+          <button id="btn-toggle-console" class="btn btn-secondary btn-sm" title="Toggle Debug Console">
+            Console <span id="console-error-count" class="error-pill hidden">0</span>
+          </button>
+          <button id="btn-fullscreen" class="btn btn-secondary btn-sm" title="Fullscreen">⛶</button>
+        </div>
+      </div>
+
+      <div id="stage-container" class="stage-container">
+        <div id="stage-frame-wrap" class="stage-frame-wrap preset-auto">
+          <iframe
+            id="game-iframe"
+            class="game-iframe"
+            sandbox="allow-scripts allow-pointer-lock allow-modals allow-downloads"
+            allow="autoplay; fullscreen; gamepad"
+            title="Game Viewport"
+          ></iframe>
+          <div id="stage-stopped-overlay" class="stage-stopped-overlay hidden">
+            <p>Game Stopped</p>
+            <button id="btn-overlay-run" class="btn btn-success">▶ Start Game</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- On-Screen Virtual Gamepad -->
+      <div id="gamepad-bar" class="gamepad-bar hidden">
+        <div class="dpad">
+          <button class="pad-btn" data-key="ArrowUp" data-code="ArrowUp">▲</button>
+          <div class="dpad-mid">
+            <button class="pad-btn" data-key="ArrowLeft" data-code="ArrowLeft">◀</button>
+            <button class="pad-btn" data-key="ArrowDown" data-code="ArrowDown">▼</button>
+            <button class="pad-btn" data-key="ArrowRight" data-code="ArrowRight">▶</button>
+          </div>
+        </div>
+        <div class="action-pads">
+          <button class="pad-btn pad-action" data-key=" " data-code="Space">SPACE</button>
+          <button class="pad-btn pad-action" data-key="z" data-code="KeyZ">Z / A</button>
+          <button class="pad-btn pad-action" data-key="x" data-code="KeyX">X / B</button>
+          <button class="pad-btn pad-action" data-key="Enter" data-code="Enter">START</button>
+        </div>
+      </div>
+
+      <!-- Collapsible Debug Console -->
+      <div id="console-drawer" class="console-drawer hidden">
+        <div class="console-header">
+          <span>DEBUG CONSOLE</span>
+          <button id="btn-clear-console" class="btn btn-secondary btn-xs">Clear</button>
+        </div>
+        <div id="console-output" class="console-output"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="./js/storage.js"></script>
+  <script src="./js/runtime.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
