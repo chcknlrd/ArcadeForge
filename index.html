@@ -456,12 +456,65 @@
   .comment-time { color: var(--text-dim); }
   .comment-text { font-size: 13px; line-height: 1.45; color: #dbe5f0; white-space: pre-wrap; word-break: break-word; }
 
-  /* Channel View */
-  .channel-hero {
+  /* Channel View & Banner */
+  .channel-wrap {
     max-width: 1360px; margin: 0 auto 24px;
-    background: linear-gradient(135deg, rgba(14,165,233,0.16), rgba(139,92,246,0.16));
-    border: 1px solid var(--border); border-radius: 16px; padding: 24px 28px;
+    background: var(--bg-panel); border: 1px solid var(--border); border-radius: 16px; overflow: hidden;
+  }
+  .channel-banner {
+    width: 100%; height: 190px; position: relative;
+    background: radial-gradient(circle at top right, rgba(56,189,248,0.32), transparent 60%),
+                linear-gradient(135deg, #16223b, #0f1629 60%, #1d1438);
+    background-size: cover; background-position: center;
+    border-bottom: 1px solid var(--border);
+  }
+  .channel-banner-btn {
+    position: absolute; bottom: 12px; right: 14px;
+    background: rgba(11,15,23,0.78); backdrop-filter: blur(6px);
+    border: 1px solid rgba(255,255,255,0.2); color: #fff;
+  }
+  .channel-banner-btn:hover { background: rgba(11,15,23,0.95); border-color: var(--accent); }
+  .channel-hero {
+    padding: 20px 26px;
     display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;
+  }
+
+  /* Saved / Favorites & Playlists */
+  .saved-header {
+    max-width: 1360px; margin: 0 auto 20px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .playlist-card-bar {
+    max-width: 1360px; margin: 0 auto 18px;
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  }
+  .playlist-pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 600;
+    background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-dim);
+    cursor: pointer; transition: all .15s;
+  }
+  .playlist-pill:hover { color: var(--text); border-color: #41557a; }
+  .playlist-pill.active { background: rgba(56,189,248,0.16); color: var(--accent); border-color: var(--accent); }
+  .playlist-pill .pl-count {
+    font-size: 11px; padding: 1px 7px; border-radius: 999px; background: rgba(255,255,255,0.08);
+  }
+  .btn-fav.active { background: rgba(244,63,94,0.18); color: #fb7185; border-color: rgba(244,63,94,0.45); }
+  .pl-check-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border);
+    cursor: pointer; font-size: 13px;
+  }
+  .pl-check-row:hover { border-color: var(--accent); }
+  .version-pill {
+    font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+    padding: 2px 8px; border-radius: 999px;
+    background: rgba(167,139,250,0.15); color: var(--accent-2); border: 1px solid rgba(167,139,250,0.35);
+  }
+  .changelog-box {
+    margin-top: 10px; padding: 10px 14px; border-radius: 10px;
+    background: rgba(167,139,250,0.08); border: 1px solid rgba(167,139,250,0.28);
+    font-size: 13px; color: #ddd6fe;
   }
   .channel-hero-left { display: flex; align-items: center; gap: 18px; }
   .channel-hero h2 { font-size: 22px; margin-bottom: 4px; }
@@ -496,6 +549,7 @@
 
     <nav class="nav-tabs">
       <button class="nav-tab active" data-tab="feed" id="tabBtnFeed">Explore</button>
+      <button class="nav-tab" data-tab="saved" id="tabBtnSaved">Saved</button>
       <button class="nav-tab" data-tab="library" id="tabBtnLibrary">My Library</button>
       <button class="nav-tab" data-tab="channel" id="tabBtnChannel">My Channel</button>
     </nav>
@@ -550,9 +604,26 @@
       <div class="lib-grid" id="libraryGrid"></div>
     </div>
 
+    <!-- TAB 2B: FAVORITES & PLAYLISTS -->
+    <div id="savedTab" class="hidden">
+      <div class="saved-header">
+        <div>
+          <h2 style="font-size:20px;">Favorites &amp; Playlists</h2>
+          <p style="font-size:13px;color:var(--text-dim);">Your bookmarked games and custom collections</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" id="btnNewPlaylist">+ New Playlist</button>
+          <button class="btn btn-sm hidden" id="btnRenamePlaylist">Rename Playlist</button>
+          <button class="btn btn-danger btn-sm hidden" id="btnDeletePlaylist">Delete Playlist</button>
+        </div>
+      </div>
+      <div class="playlist-card-bar" id="playlistBar"></div>
+      <div class="lib-grid" id="savedGrid"></div>
+    </div>
+
     <!-- TAB 3: CREATOR CHANNEL -->
     <div id="channelTab" class="hidden">
-      <div class="channel-hero" id="channelHero"></div>
+      <div class="channel-wrap" id="channelHero"></div>
       <div class="lib-grid" id="channelGrid"></div>
     </div>
   </main>
@@ -594,6 +665,7 @@
             <span>&bull;</span>
             <span id="watchDate">Just now</span>
             <span class="card-badge" id="watchCategory">Arcade</span>
+            <span class="version-pill" id="watchVersion">v1.0</span>
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -602,7 +674,10 @@
             <div class="vote-div"></div>
             <button class="vote-btn" id="btnDislike">&#128078; <span id="dislikeCount">0</span></button>
           </div>
+          <button class="btn btn-sm btn-fav" id="btnFavoriteGame">&#9825; Favorite</button>
+          <button class="btn btn-sm" id="btnAddToPlaylist">+ Playlist</button>
           <button class="btn btn-sm" id="btnShareGame">&#128279; Share</button>
+          <button class="btn btn-primary btn-sm hidden" id="btnUpdatePublished">Update Game</button>
           <button class="btn btn-danger btn-sm hidden" id="btnDeletePublished">Delete</button>
         </div>
       </div>
@@ -618,6 +693,7 @@
         <button class="btn btn-sub" id="btnWatchSubscribe">Subscribe</button>
       </div>
 
+      <div class="changelog-box hidden" id="watchChangelog"></div>
       <div class="watch-desc" id="watchDesc"></div>
 
       <section class="comments-section">
@@ -763,7 +839,7 @@
 <!-- ==================== POST GAME MODAL ==================== -->
 <div class="modal-backdrop hidden" id="postGameModal">
   <div class="modal modal-wide">
-    <h3>Post a Game to Community</h3>
+    <h3 id="postModalHeading">Post a Game to Community</h3>
     <div id="postError" class="form-error hidden"></div>
 
     <div class="field">
@@ -818,6 +894,17 @@
       </div>
     </div>
 
+    <div id="postUpdateFields" class="hidden" style="display:grid;grid-template-columns:120px 1fr;gap:10px;">
+      <div class="field">
+        <label>Version</label>
+        <input type="text" id="postVersion" placeholder="v1.1" maxlength="16" />
+      </div>
+      <div class="field">
+        <label>What's New (Optional)</label>
+        <input type="text" id="postUpdateNotes" placeholder="Fixed bugs, added new levels..." maxlength="200" />
+      </div>
+    </div>
+
     <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-dim);cursor:pointer;">
       <input type="checkbox" id="postAllowStudio" /> Allow players to open/remix code in Studio
     </label>
@@ -825,6 +912,21 @@
     <div class="modal-actions">
       <button class="btn" id="btnCancelPost">Cancel</button>
       <button class="btn btn-green" id="btnConfirmPost">&#9654; Publish Game</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== PLAYLIST PICKER MODAL ==================== -->
+<div class="modal-backdrop hidden" id="playlistModal">
+  <div class="modal">
+    <h3>Save to Playlist</h3>
+    <div id="playlistCheckList" style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow-y:auto;"></div>
+    <div style="display:flex;gap:8px;margin-top:4px;">
+      <input type="text" id="newPlaylistInlineName" placeholder="New playlist name..." maxlength="40" style="flex:1;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:13px;outline:none;" />
+      <button class="btn btn-primary btn-sm" id="btnCreatePlaylistInline">+ Create</button>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="btnClosePlaylistModal">Done</button>
     </div>
   </div>
 </div>
@@ -1153,6 +1255,79 @@
       document.dispatchEvent(ev);
     }
   });
+
+  // Auto-shrink game to fit cleanly inside the frame without overflowing or cropping
+  (function initAutoFit() {
+    const st = document.createElement('style');
+    st.textContent = 'html, body { overflow: hidden !important; }';
+    (document.head || document.documentElement).appendChild(st);
+
+    let lastScale = 1;
+    function fitToFrame() {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      if (!vw || !vh || !document.body) return;
+
+      // Reset transform temporarily to measure true unscaled content dimensions
+      const prevT = document.body.style.transform;
+      const prevW = document.body.style.width;
+      const prevH = document.body.style.height;
+      document.body.style.transform = '';
+
+      // 1. Shrink oversized canvases while preserving exact aspect ratio
+      const canvases = document.querySelectorAll('canvas');
+      canvases.forEach(c => {
+        if (!c.dataset.afOrigW) {
+          const r = c.getBoundingClientRect();
+          const nw = Math.max(c.width || 0, Math.round(r.width || 0));
+          const nh = Math.max(c.height || 0, Math.round(r.height || 0));
+          if (nw > 0 && nh > 0) { c.dataset.afOrigW = nw; c.dataset.afOrigH = nh; }
+        }
+        const nw = parseFloat(c.dataset.afOrigW) || c.width || 0;
+        const nh = parseFloat(c.dataset.afOrigH) || c.height || 0;
+        if (nw > 0 && nh > 0 && (nw > vw || nh > vh)) {
+          const s = Math.min(vw / nw, vh / nh);
+          c.style.width = Math.floor(nw * s) + 'px';
+          c.style.height = Math.floor(nh * s) + 'px';
+        }
+      });
+
+      // 2. If overall page content still overflows the frame, proportionally scale the body to fit
+      const sw = Math.max(document.body.scrollWidth, document.documentElement.scrollWidth);
+      const sh = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
+      if (sw > vw + 2 || sh > vh + 2) {
+        const scale = Math.min(vw / sw, vh / sh);
+        lastScale = scale;
+        document.body.style.transformOrigin = 'top left';
+        document.body.style.width = sw + 'px';
+        document.body.style.height = sh + 'px';
+        const offsetX = Math.max(0, Math.floor((vw - sw * scale) / 2));
+        const offsetY = Math.max(0, Math.floor((vh - sh * scale) / 2));
+        document.body.style.transform = 'translate(' + offsetX + 'px, ' + offsetY + 'px) scale(' + scale + ')';
+      } else {
+        lastScale = 1;
+        document.body.style.transform = '';
+        if (prevW) document.body.style.width = '';
+        if (prevH) document.body.style.height = '';
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      fitToFrame();
+      setTimeout(fitToFrame, 150);
+      setTimeout(fitToFrame, 600);
+      setTimeout(fitToFrame, 1500);
+      if (typeof ResizeObserver !== 'undefined' && document.body) {
+        let timer = null;
+        new ResizeObserver(() => {
+          clearTimeout(timer);
+          timer = setTimeout(fitToFrame, 80);
+        }).observe(document.body);
+      }
+    });
+    window.addEventListener('load', fitToFrame);
+    window.addEventListener('resize', fitToFrame);
+  })();
 
   let frames = 0, lastT = performance.now();
   function tick(now) {
@@ -1971,6 +2146,28 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   let activeChannelUid = null;
   let pendingPostFiles = null;
   let pendingPostThumb = '';
+  let editingPublishedGame = null;
+  const SAVED_KEY = 'arcadeforge_saved_v1';
+  let savedData = { favorites: [], playlists: [] }; // playlists: [{ id, name, gameIds: [] }]
+  let activeSavedView = '__favorites__';
+
+  function loadSavedData() {
+    try {
+      const raw = localStorage.getItem(SAVED_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.favorites) && Array.isArray(parsed.playlists)) {
+          savedData = parsed;
+          return;
+        }
+      }
+    } catch (e) {}
+    savedData = { favorites: [], playlists: [] };
+  }
+
+  function persistSavedData() {
+    try { localStorage.setItem(SAVED_KEY, JSON.stringify(savedData)); } catch (e) {}
+  }
 
   const AVATAR_COLORS = ['#0ea5e9','#6366f1','#8b5cf6','#ec4899','#f43f5e','#f97316','#10b981','#14b8a6'];
   function applyAvatarEl(el, name, color, imgUrl) {
@@ -1999,6 +2196,25 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
         ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
         URL.revokeObjectURL(url);
         resolve(canvas.toDataURL('image/jpeg', 0.84));
+      };
+      img.onerror = e => { URL.revokeObjectURL(url); reject(e); };
+      img.src = url;
+    });
+  }
+  function resizeBannerImage(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        const bw = 1100, bh = 240;
+        const canvas = document.createElement('canvas');
+        canvas.width = bw; canvas.height = bh;
+        const ctx = canvas.getContext('2d');
+        const scale = Math.max(bw / img.width, bh / img.height);
+        const w = img.width * scale, h = img.height * scale;
+        ctx.drawImage(img, (bw - w) / 2, (bh - h) / 2, w, h);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL('image/jpeg', 0.8));
       };
       img.onerror = e => { URL.revokeObjectURL(url); reject(e); };
       img.src = url;
@@ -2042,6 +2258,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
       bio: 'Welcome to my ArcadeForge channel!',
       avatarColor: pickAvatarColor(username),
       avatarImage: '',
+      bannerImage: '',
       createdAt: Date.now()
     };
     saveLocalProfile();
@@ -2063,6 +2280,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
           bio: currentProfile.bio || '',
           avatarColor: currentProfile.avatarColor,
           avatarImage: currentProfile.avatarImage || '',
+          bannerImage: currentProfile.bannerImage || '',
           subscriberCount: 0,
           createdAt: currentProfile.createdAt || Date.now()
         });
@@ -2071,7 +2289,8 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
           username: currentProfile.username,
           bio: currentProfile.bio || '',
           avatarColor: currentProfile.avatarColor,
-          avatarImage: currentProfile.avatarImage || ''
+          avatarImage: currentProfile.avatarImage || '',
+          bannerImage: currentProfile.bannerImage || ''
         });
       }
     } catch (e) {}
@@ -2118,6 +2337,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   function switchTab(tab, channelUid = null) {
     activeTab = tab;
     document.getElementById('feedTab').classList.toggle('hidden', tab !== 'feed');
+    document.getElementById('savedTab').classList.toggle('hidden', tab !== 'saved');
     document.getElementById('myLibTab').classList.toggle('hidden', tab !== 'library');
     document.getElementById('channelTab').classList.toggle('hidden', tab !== 'channel');
     document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
@@ -2125,11 +2345,13 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
       loadChannelPage(channelUid || (currentProfile ? currentProfile.uid : null));
     }
     if (tab === 'feed') loadCommunityFeed();
+    if (tab === 'saved') renderSavedTab();
     if (tab === 'library') renderLibrary();
   }
 
   document.getElementById('brandHomeBtn').onclick = () => switchTab('feed');
   document.getElementById('tabBtnFeed').onclick = () => switchTab('feed');
+  document.getElementById('tabBtnSaved').onclick = () => switchTab('saved');
   document.getElementById('tabBtnLibrary').onclick = () => switchTab('library');
   document.getElementById('tabBtnChannel').onclick = () => switchTab('channel', currentProfile ? currentProfile.uid : activeChannelUid);
   document.getElementById('userPill').onclick = () => { if (currentProfile) switchTab('channel', currentProfile.uid); };
@@ -2293,6 +2515,14 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
       document.getElementById('watchPlays').textContent = `${(g.plays || 0) + 1} plays`;
       document.getElementById('watchDate').textContent = timeAgo(g.createdAt);
       document.getElementById('watchCategory').textContent = g.category || 'Arcade';
+      document.getElementById('watchVersion').textContent = g.version || 'v1.0';
+      const chBox = document.getElementById('watchChangelog');
+      if (g.updateNotes) {
+        chBox.textContent = `Update (${g.version || 'v1.0'}): ${g.updateNotes}`;
+        chBox.classList.remove('hidden');
+      } else {
+        chBox.classList.add('hidden');
+      }
       document.getElementById('watchDesc').textContent = g.description || 'No description provided.';
       document.getElementById('likeCount').textContent = g.likes || 0;
       document.getElementById('dislikeCount').textContent = g.dislikes || 0;
@@ -2307,8 +2537,10 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
       };
 
       const isOwner = !!(currentProfile && currentProfile.uid === g.authorId);
+      document.getElementById('btnUpdatePublished').classList.toggle('hidden', !isOwner);
       document.getElementById('btnDeletePublished').classList.toggle('hidden', !isOwner);
       document.getElementById('btnWatchRemix').classList.toggle('hidden', !(isOwner || g.allowStudio));
+      updateFavoriteBtnUI();
 
       // Increment play count
       docRef.update({ plays: firebase.firestore.FieldValue.increment(1) }).catch(() => {});
@@ -2408,6 +2640,163 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     } catch (e) {
       showToast('Delete failed: ' + e.message);
     }
+  };
+
+  /* ==================== FAVORITES & PLAYLISTS ==================== */
+  function updateFavoriteBtnUI() {
+    const btn = document.getElementById('btnFavoriteGame');
+    if (!activeWatchGame) return;
+    const isFav = savedData.favorites.includes(activeWatchGame.id);
+    btn.classList.toggle('active', isFav);
+    btn.innerHTML = isFav ? '&#9829; Favorited' : '&#9825; Favorite';
+  }
+
+  document.getElementById('btnFavoriteGame').onclick = () => {
+    if (!activeWatchGame) return;
+    const id = activeWatchGame.id;
+    const idx = savedData.favorites.indexOf(id);
+    if (idx >= 0) {
+      savedData.favorites.splice(idx, 1);
+      showToast('Removed from Favorites');
+    } else {
+      savedData.favorites.unshift(id);
+      showToast('Added to Favorites!');
+    }
+    persistSavedData();
+    updateFavoriteBtnUI();
+  };
+
+  const playlistModal = document.getElementById('playlistModal');
+  function openPlaylistPicker() {
+    if (!activeWatchGame) return;
+    renderPlaylistCheckList();
+    document.getElementById('newPlaylistInlineName').value = '';
+    playlistModal.classList.remove('hidden');
+  }
+
+  function renderPlaylistCheckList() {
+    const box = document.getElementById('playlistCheckList');
+    box.innerHTML = '';
+    if (!savedData.playlists.length) {
+      box.innerHTML = '<div style="font-size:13px;color:var(--text-dim);padding:6px 0;">No playlists yet. Create one below!</div>';
+      return;
+    }
+    const gid = activeWatchGame ? activeWatchGame.id : null;
+    savedData.playlists.forEach(pl => {
+      const checked = gid && pl.gameIds.includes(gid);
+      const row = document.createElement('label');
+      row.className = 'pl-check-row';
+      row.innerHTML = `
+        <span style="display:flex;align-items:center;gap:8px;">
+          <input type="checkbox" ${checked ? 'checked' : ''} />
+          <span>${escapeHtml(pl.name)}</span>
+        </span>
+        <span style="font-size:11px;color:var(--text-dim);">${pl.gameIds.length} game${pl.gameIds.length === 1 ? '' : 's'}</span>
+      `;
+      row.querySelector('input').onchange = e => {
+        if (!gid) return;
+        if (e.target.checked) {
+          if (!pl.gameIds.includes(gid)) pl.gameIds.unshift(gid);
+          showToast(`Added to "${pl.name}"`);
+        } else {
+          pl.gameIds = pl.gameIds.filter(x => x !== gid);
+          showToast(`Removed from "${pl.name}"`);
+        }
+        persistSavedData();
+        renderPlaylistCheckList();
+      };
+      box.appendChild(row);
+    });
+  }
+
+  document.getElementById('btnAddToPlaylist').onclick = openPlaylistPicker;
+  document.getElementById('btnClosePlaylistModal').onclick = () => playlistModal.classList.add('hidden');
+  document.getElementById('btnCreatePlaylistInline').onclick = () => {
+    const inp = document.getElementById('newPlaylistInlineName');
+    const name = inp.value.trim().slice(0, 40);
+    if (!name) return;
+    const pl = { id: 'pl_' + uid(), name, gameIds: activeWatchGame ? [activeWatchGame.id] : [] };
+    savedData.playlists.unshift(pl);
+    persistSavedData();
+    inp.value = '';
+    renderPlaylistCheckList();
+    showToast(`Created playlist "${name}"`);
+  };
+
+  function renderSavedTab() {
+    const bar = document.getElementById('playlistBar');
+    const grid = document.getElementById('savedGrid');
+    bar.innerHTML = '';
+    grid.innerHTML = '';
+
+    // Favorites pill
+    const favPill = document.createElement('button');
+    favPill.className = 'playlist-pill' + (activeSavedView === '__favorites__' ? ' active' : '');
+    favPill.innerHTML = `&#9829; Favorites <span class="pl-count">${savedData.favorites.length}</span>`;
+    favPill.onclick = () => { activeSavedView = '__favorites__'; renderSavedTab(); };
+    bar.appendChild(favPill);
+
+    // Custom playlists pills
+    savedData.playlists.forEach(pl => {
+      const p = document.createElement('button');
+      p.className = 'playlist-pill' + (activeSavedView === pl.id ? ' active' : '');
+      p.innerHTML = `&#128218; ${escapeHtml(pl.name)} <span class="pl-count">${pl.gameIds.length}</span>`;
+      p.onclick = () => { activeSavedView = pl.id; renderSavedTab(); };
+      bar.appendChild(p);
+    });
+
+    const activePl = savedData.playlists.find(p => p.id === activeSavedView) || null;
+    if (activeSavedView !== '__favorites__' && !activePl) activeSavedView = '__favorites__';
+
+    document.getElementById('btnRenamePlaylist').classList.toggle('hidden', !activePl);
+    document.getElementById('btnDeletePlaylist').classList.toggle('hidden', !activePl);
+
+    const targetIds = activePl ? activePl.gameIds : savedData.favorites;
+    const byId = new Map(communityGames.map(g => [g.id, g]));
+    const matched = targetIds.map(id => byId.get(id)).filter(Boolean);
+
+    if (!matched.length) {
+      grid.innerHTML = `<div class="empty-library">${activePl ? `Playlist "${escapeHtml(activePl.name)}" is empty. Open any game and click "+ Playlist" to add it!` : 'No favorite games yet. Open any game and click "♡ Favorite" to bookmark it!'}</div>`;
+      return;
+    }
+
+    matched.forEach(g => grid.appendChild(buildCommunityCard(g)));
+  }
+
+  document.getElementById('btnNewPlaylist').onclick = () => {
+    const name = prompt('New playlist name:');
+    if (!name || !name.trim()) return;
+    const pl = { id: 'pl_' + uid(), name: name.trim().slice(0, 40), gameIds: [] };
+    savedData.playlists.unshift(pl);
+    activeSavedView = pl.id;
+    persistSavedData();
+    renderSavedTab();
+    showToast(`Created "${pl.name}"`);
+  };
+  document.getElementById('btnRenamePlaylist').onclick = () => {
+    const pl = savedData.playlists.find(p => p.id === activeSavedView);
+    if (!pl) return;
+    const next = prompt('Rename playlist:', pl.name);
+    if (!next || !next.trim()) return;
+    pl.name = next.trim().slice(0, 40);
+    persistSavedData();
+    renderSavedTab();
+    showToast(`Renamed to "${pl.name}"`);
+  };
+  document.getElementById('btnDeletePlaylist').onclick = () => {
+    const pl = savedData.playlists.find(p => p.id === activeSavedView);
+    if (!pl) return;
+    if (!confirm(`Delete playlist "${pl.name}"?`)) return;
+    savedData.playlists = savedData.playlists.filter(p => p.id !== pl.id);
+    activeSavedView = '__favorites__';
+    persistSavedData();
+    renderSavedTab();
+    showToast('Playlist deleted');
+  };
+
+  document.getElementById('btnUpdatePublished').onclick = () => {
+    if (!activeWatchGame) return;
+    openUpdateModal(activeWatchGame);
   };
 
   /* ==================== LIKES, DISLIKES & SUBSCRIPTIONS ==================== */
@@ -2628,31 +3017,57 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
       const avColor = prof.avatarColor || pickAvatarColor(prof.username);
 
       const heroImg = prof.avatarImage || (isMe && currentProfile ? currentProfile.avatarImage : '');
+      const bannerImg = prof.bannerImage || (isMe && currentProfile ? currentProfile.bannerImage : '');
+      const bannerStyle = bannerImg ? `style="background-image:url('${bannerImg}');"` : '';
       hero.innerHTML = `
-        <div class="channel-hero-left">
-          ${isMe
-            ? `<label for="inputChannelAvatar" class="avatar avatar-lg avatar-editable" style="background:${avColor}" title="Click to change channel image">${avatarInnerHtml(prof.username || 'C', heroImg)}</label>`
-            : `<div class="avatar avatar-lg" style="background:${avColor}">${avatarInnerHtml(prof.username || 'C', heroImg)}</div>`
-          }
-          <div>
-            <h2>${escapeHtml(prof.username || 'Creator')}</h2>
-            <div class="channel-hero-stats">
-              ${prof.subscriberCount || 0} subscriber${(prof.subscriberCount || 0) === 1 ? '' : 's'} &bull;
-              ${channelGames.length} game${channelGames.length === 1 ? '' : 's'} &bull;
-              ${totalPlays} total plays
-            </div>
-            <div class="channel-hero-bio">${escapeHtml(prof.bio || '')}</div>
-          </div>
+        <div class="channel-banner" ${bannerStyle}>
+          ${isMe ? `<label class="btn btn-sm channel-banner-btn" for="inputChannelBanner">&#128247; Change Banner</label><input type="file" id="inputChannelBanner" accept="image/*" class="sr-file-input" />` : ''}
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          ${isMe
-            ? `<label class="btn" for="inputChannelAvatar">Change Image</label><input type="file" id="inputChannelAvatar" accept="image/*" class="sr-file-input" /><button class="btn" id="btnEditChannelName">Rename Channel</button><button class="btn" id="btnEditChannelBio">Edit Bio</button><button class="btn btn-green" id="btnChannelPost">+ Post Game</button>`
-            : `<button class="btn btn-sub ${isSub ? 'subscribed' : ''}" id="btnChannelSub">${isSub ? 'Subscribed' : 'Subscribe'}</button>`
-          }
+        <div class="channel-hero">
+          <div class="channel-hero-left">
+            ${isMe
+              ? `<label for="inputChannelAvatar" class="avatar avatar-lg avatar-editable" style="background:${avColor}" title="Click to change channel image">${avatarInnerHtml(prof.username || 'C', heroImg)}</label>`
+              : `<div class="avatar avatar-lg" style="background:${avColor}">${avatarInnerHtml(prof.username || 'C', heroImg)}</div>`
+            }
+            <div>
+              <h2>${escapeHtml(prof.username || 'Creator')}</h2>
+              <div class="channel-hero-stats">
+                ${prof.subscriberCount || 0} subscriber${(prof.subscriberCount || 0) === 1 ? '' : 's'} &bull;
+                ${channelGames.length} game${channelGames.length === 1 ? '' : 's'} &bull;
+                ${totalPlays} total plays
+              </div>
+              <div class="channel-hero-bio">${escapeHtml(prof.bio || '')}</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            ${isMe
+              ? `<label class="btn" for="inputChannelAvatar">Change Image</label><input type="file" id="inputChannelAvatar" accept="image/*" class="sr-file-input" /><button class="btn" id="btnEditChannelName">Rename Channel</button><button class="btn" id="btnEditChannelBio">Edit Bio</button><button class="btn btn-green" id="btnChannelPost">+ Post Game</button>`
+              : `<button class="btn btn-sub ${isSub ? 'subscribed' : ''}" id="btnChannelSub">${isSub ? 'Subscribed' : 'Subscribe'}</button>`
+            }
+          </div>
         </div>
       `;
 
       if (isMe) {
+        const banInput = document.getElementById('inputChannelBanner');
+        if (banInput) {
+          banInput.addEventListener('change', async () => {
+            const f = banInput.files[0];
+            banInput.value = '';
+            if (!f) return;
+            try {
+              showToast('Updating channel banner...');
+              const dataUrl = await resizeBannerImage(f);
+              currentProfile.bannerImage = dataUrl;
+              saveLocalProfile();
+              await syncProfileToFirestore();
+              loadChannelPage(uidToLoad);
+              showToast('Channel banner updated!');
+            } catch (err) {
+              showToast('Could not update banner: ' + err.message);
+            }
+          });
+        }
         const avInput = document.getElementById('inputChannelAvatar');
         if (avInput) {
           avInput.addEventListener('change', async () => {
@@ -2723,25 +3138,50 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   const postGameModal = document.getElementById('postGameModal');
   const postSourceSelect = document.getElementById('postSourceSelect');
 
-  function openPostModal(preselectLocalId = null) {
-    if (!currentProfile) loadOrCreateLocalProfile();
-    pendingPostFiles = null;
-    pendingPostThumb = '';
-    document.getElementById('postError').classList.add('hidden');
-    document.getElementById('postFilesStatus').textContent = 'No files selected';
-    document.getElementById('lblPostThumb').textContent = 'Pick Image';
-    document.getElementById('postAuthorName').value = currentProfile.username || 'Player';
-    document.getElementById('postTitle').value = '';
-    document.getElementById('postDesc').value = '';
-    document.getElementById('postAllowStudio').checked = false;
+  function bumpVersionString(v) {
+    const m = String(v || 'v1.0').match(/^v?(\d+)\.(\d+)/i);
+    if (m) return `v${m[1]}.${parseInt(m[2], 10) + 1}`;
+    return 'v1.1';
+  }
 
-    postSourceSelect.innerHTML = '<option value="__upload__">Upload a .zip, .html, folder, or files...</option>';
+  function populatePostSources(includeKeepCurrent = false) {
+    postSourceSelect.innerHTML = '';
+    if (includeKeepCurrent) {
+      const keep = document.createElement('option');
+      keep.value = '__keep__';
+      keep.textContent = 'Keep current published game files (metadata update only)';
+      postSourceSelect.appendChild(keep);
+    }
+    const up = document.createElement('option');
+    up.value = '__upload__';
+    up.textContent = 'Upload a new .zip, .html, folder, or files...';
+    postSourceSelect.appendChild(up);
     games.forEach(g => {
       const opt = document.createElement('option');
       opt.value = g.id;
       opt.textContent = `From My Library: ${g.title} (${Object.keys(g.files).length} files)`;
       postSourceSelect.appendChild(opt);
     });
+  }
+
+  function openPostModal(preselectLocalId = null) {
+    if (!currentProfile) loadOrCreateLocalProfile();
+    editingPublishedGame = null;
+    pendingPostFiles = null;
+    pendingPostThumb = '';
+    document.getElementById('postModalHeading').textContent = 'Post a Game to Community';
+    document.getElementById('btnConfirmPost').innerHTML = '&#9654; Publish Game';
+    document.getElementById('postUpdateFields').classList.add('hidden');
+    document.getElementById('postError').classList.add('hidden');
+    document.getElementById('postFilesStatus').textContent = 'No files selected';
+    document.getElementById('lblPostThumb').textContent = 'Pick Image';
+    document.getElementById('postAuthorName').value = currentProfile.username || 'Player';
+    document.getElementById('postTitle').value = '';
+    document.getElementById('postDesc').value = '';
+    document.getElementById('postCategory').value = 'Arcade';
+    document.getElementById('postAllowStudio').checked = false;
+
+    populatePostSources(false);
 
     if (preselectLocalId) {
       postSourceSelect.value = preselectLocalId;
@@ -2752,6 +3192,31 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
       }
     }
     document.getElementById('postUploadArea').classList.toggle('hidden', postSourceSelect.value !== '__upload__');
+    postGameModal.classList.remove('hidden');
+  }
+
+  function openUpdateModal(pubGame) {
+    if (!currentProfile) loadOrCreateLocalProfile();
+    editingPublishedGame = pubGame;
+    pendingPostFiles = null;
+    pendingPostThumb = '';
+    document.getElementById('postModalHeading').textContent = `Update "${pubGame.title}"`;
+    document.getElementById('btnConfirmPost').innerHTML = '&#8635; Save Update';
+    document.getElementById('postUpdateFields').classList.remove('hidden');
+    document.getElementById('postVersion').value = bumpVersionString(pubGame.version || 'v1.0');
+    document.getElementById('postUpdateNotes').value = '';
+    document.getElementById('postError').classList.add('hidden');
+    document.getElementById('postFilesStatus').textContent = 'Optional: choose new files to replace';
+    document.getElementById('lblPostThumb').textContent = pubGame.thumbnail ? 'Keep / Change Image' : 'Pick Image';
+    document.getElementById('postAuthorName').value = currentProfile.username || pubGame.authorName || 'Player';
+    document.getElementById('postTitle').value = pubGame.title || '';
+    document.getElementById('postDesc').value = pubGame.description || '';
+    document.getElementById('postCategory').value = pubGame.category || 'Arcade';
+    document.getElementById('postAllowStudio').checked = !!pubGame.allowStudio;
+
+    populatePostSources(true);
+    postSourceSelect.value = '__keep__';
+    document.getElementById('postUploadArea').classList.add('hidden');
     postGameModal.classList.remove('hidden');
   }
 
@@ -2849,78 +3314,132 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     const category = document.getElementById('postCategory').value;
     const allowStudio = document.getElementById('postAllowStudio').checked;
 
+    const isUpdate = !!editingPublishedGame;
     let filesToPublish = null;
     if (postSourceSelect.value === '__upload__') {
       filesToPublish = pendingPostFiles;
-    } else {
+    } else if (postSourceSelect.value !== '__keep__') {
       const found = games.find(g => g.id === postSourceSelect.value);
       if (found) filesToPublish = found.files;
     }
 
     if (!title) { errEl.textContent = 'Please enter a game title.'; errEl.classList.remove('hidden'); return; }
-    if (!filesToPublish || !Object.keys(filesToPublish).length) {
+    if (!isUpdate && (!filesToPublish || !Object.keys(filesToPublish).length)) {
       errEl.textContent = 'Please choose a game from your library or upload game files.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+    if (isUpdate && postSourceSelect.value === '__upload__' && (!filesToPublish || !Object.keys(filesToPublish).length)) {
+      errEl.textContent = 'Please select new game files, or pick "Keep current published game files".';
       errEl.classList.remove('hidden');
       return;
     }
 
     const btn = document.getElementById('btnConfirmPost');
     btn.disabled = true;
-    btn.textContent = 'Publishing...';
+    btn.textContent = isUpdate ? 'Updating...' : 'Publishing...';
     try {
-      const zip = new JSZip();
-      for (const [path, content] of Object.entries(filesToPublish)) {
-        if (isDataUrl(content)) zip.file(path, content.split(',')[1] || '', { base64: true });
-        else zip.file(path, content);
-      }
-      const b64 = await zip.generateAsync({ type: 'base64', compression: 'DEFLATE', compressionOptions: { level: 6 } });
-      if (b64.length > 8 * 1024 * 1024) {
-        throw new Error('Compressed game is over 8 MB. Try using smaller images/audio.');
-      }
-
-      const gameRef = fbDb.collection('games').doc();
+      let b64 = null;
       const CHUNK_SIZE = 600000;
-      const numChunks = Math.ceil(b64.length / CHUNK_SIZE);
-
-      await gameRef.set({
-        title,
-        description,
-        category,
-        thumbnail: pendingPostThumb || '',
-        allowStudio,
-        authorId: currentProfile.uid,
-        authorName: currentProfile.username,
-        authorColor: currentProfile.avatarColor || pickAvatarColor(currentProfile.username),
-        authorAvatar: currentProfile.avatarImage || '',
-        likes: 0,
-        dislikes: 0,
-        plays: 0,
-        commentCount: 0,
-        chunkCount: numChunks,
-        createdAt: Date.now()
-      });
-
-      for (let i = 0; i < numChunks; i++) {
-        await gameRef.collection('chunks').doc(String(i)).set({
-          index: i,
-          data: b64.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE)
-        });
+      let numChunks = 0;
+      if (filesToPublish && Object.keys(filesToPublish).length) {
+        const zip = new JSZip();
+        for (const [path, content] of Object.entries(filesToPublish)) {
+          if (isDataUrl(content)) zip.file(path, content.split(',')[1] || '', { base64: true });
+          else zip.file(path, content);
+        }
+        b64 = await zip.generateAsync({ type: 'base64', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+        if (b64.length > 8 * 1024 * 1024) {
+          throw new Error('Compressed game is over 8 MB. Try using smaller images/audio.');
+        }
+        numChunks = Math.ceil(b64.length / CHUNK_SIZE);
       }
 
-      postGameModal.classList.add('hidden');
-      showToast(`Published "${title}"!`);
-      await loadCommunityFeed();
-      openWatchGame(gameRef.id);
+      if (isUpdate) {
+        const gameRef = fbDb.collection('games').doc(editingPublishedGame.id);
+        const version = document.getElementById('postVersion').value.trim() || bumpVersionString(editingPublishedGame.version);
+        const updateNotes = document.getElementById('postUpdateNotes').value.trim();
+        const updates = {
+          title,
+          description,
+          category,
+          allowStudio,
+          version,
+          updateNotes,
+          authorName: currentProfile.username,
+          authorColor: currentProfile.avatarColor || pickAvatarColor(currentProfile.username),
+          authorAvatar: currentProfile.avatarImage || '',
+          updatedAt: Date.now()
+        };
+        if (pendingPostThumb) updates.thumbnail = pendingPostThumb;
+
+        if (b64 !== null) {
+          // Delete old chunks and write new chunks
+          const oldChunks = await gameRef.collection('chunks').get();
+          const delBatch = fbDb.batch();
+          oldChunks.forEach(c => delBatch.delete(c.ref));
+          await delBatch.commit();
+          for (let i = 0; i < numChunks; i++) {
+            await gameRef.collection('chunks').doc(String(i)).set({
+              index: i,
+              data: b64.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE)
+            });
+          }
+          updates.chunkCount = numChunks;
+        }
+
+        await gameRef.update(updates);
+        const updatedId = editingPublishedGame.id;
+        editingPublishedGame = null;
+        postGameModal.classList.add('hidden');
+        showToast(`Updated "${title}" (${version})!`);
+        await loadCommunityFeed();
+        openWatchGame(updatedId);
+      } else {
+        const gameRef = fbDb.collection('games').doc();
+        await gameRef.set({
+          title,
+          description,
+          category,
+          thumbnail: pendingPostThumb || '',
+          allowStudio,
+          version: 'v1.0',
+          updateNotes: '',
+          authorId: currentProfile.uid,
+          authorName: currentProfile.username,
+          authorColor: currentProfile.avatarColor || pickAvatarColor(currentProfile.username),
+          authorAvatar: currentProfile.avatarImage || '',
+          likes: 0,
+          dislikes: 0,
+          plays: 0,
+          commentCount: 0,
+          chunkCount: numChunks,
+          createdAt: Date.now()
+        });
+
+        for (let i = 0; i < numChunks; i++) {
+          await gameRef.collection('chunks').doc(String(i)).set({
+            index: i,
+            data: b64.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE)
+          });
+        }
+
+        postGameModal.classList.add('hidden');
+        showToast(`Published "${title}"!`);
+        await loadCommunityFeed();
+        openWatchGame(gameRef.id);
+      }
     } catch (e) {
-      errEl.textContent = 'Publish failed: ' + e.message;
+      errEl.textContent = (isUpdate ? 'Update failed: ' : 'Publish failed: ') + e.message;
       errEl.classList.remove('hidden');
     } finally {
       btn.disabled = false;
-      btn.innerHTML = '&#9654; Publish Game';
+      btn.innerHTML = editingPublishedGame ? '&#8635; Save Update' : '&#9654; Publish Game';
     }
   };
 
   // Boot
+  loadSavedData();
   initFirebase();
   loadGames();
   loadCommunityFeed();
