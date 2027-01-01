@@ -854,7 +854,7 @@
 
 <!-- ==================== NEW GAME MODAL ==================== -->
 <div class="modal-backdrop hidden" id="newGameModal">
-  <div class="modal">
+  <div class="modal modal-wide">
     <h3>Create New Game</h3>
     <div class="field">
       <label>Game Title</label>
@@ -865,12 +865,17 @@
       <input type="text" id="newGameDesc" placeholder="A fast-paced arcade game..." />
     </div>
     <div class="field">
-      <label>Starter Template</label>
+      <label>How do you want to start?</label>
       <select id="newGameTemplate">
+        <option value="paste">Paste Code Directly (No File Needed)</option>
         <option value="canvas">Multi-File Canvas + ES Modules</option>
         <option value="json">Fetch JSON Data Starter</option>
         <option value="blank">Minimal Blank HTML</option>
       </select>
+    </div>
+    <div class="field" id="newGamePasteArea">
+      <label>Paste HTML / Game Code</label>
+      <textarea id="newGamePasteCode" rows="8" spellcheck="false" placeholder="Paste your HTML game code here..." style="font-family:var(--font-mono);font-size:12px;resize:vertical;"></textarea>
     </div>
     <div class="modal-actions">
       <button class="btn" id="btnCancelNewGame">Cancel</button>
@@ -901,6 +906,11 @@
         <input type="file" id="inputPostFiles" multiple class="sr-file-input" />
         <input type="file" id="inputPostFolder" webkitdirectory mozdirectory directory multiple class="sr-file-input" />
       </div>
+    </div>
+
+    <div class="field hidden" id="postPasteArea">
+      <label>Paste HTML / Game Code</label>
+      <textarea id="postPasteCode" rows="8" spellcheck="false" placeholder="Paste your HTML game code here (no file needed)..." style="font-family:var(--font-mono);font-size:12px;resize:vertical;"></textarea>
     </div>
 
     <div class="field">
@@ -2123,21 +2133,45 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     btn.addEventListener('pointerleave', up);
   });
 
+  function wrapPastedCodeAsHtml(rawCode, title) {
+    const trimmed = String(rawCode || '').trim();
+    if (!trimmed) return '';
+    // If it already contains HTML tags, run it directly as index.html
+    if (/<[a-z][\s\S]*>/i.test(trimmed)) return trimmed;
+    // Otherwise wrap raw JS in a clean HTML runner shell
+    return `<!DOCTYPE html>\n<html><head><meta charset="UTF-8"><title>${escapeHtml(title || 'Game')}</title><style>html,body{margin:0;background:#0b0f17;color:#fff;overflow:hidden;}</style></head><body><script>\n${trimmed}\n<\/script></body></html>`;
+  }
+
   // New Game Modal
   const newGameModal = document.getElementById('newGameModal');
+  const newGameTemplate = document.getElementById('newGameTemplate');
+  const newGamePasteArea = document.getElementById('newGamePasteArea');
+  const newGamePasteCode = document.getElementById('newGamePasteCode');
+
+  newGameTemplate.onchange = () => {
+    newGamePasteArea.classList.toggle('hidden', newGameTemplate.value !== 'paste');
+  };
+
   document.getElementById('btnNewGame').onclick = () => {
     document.getElementById('newGameTitle').value = '';
     document.getElementById('newGameDesc').value = '';
+    newGamePasteCode.value = '';
+    newGameTemplate.value = 'paste';
+    newGamePasteArea.classList.remove('hidden');
     newGameModal.classList.remove('hidden');
     document.getElementById('newGameTitle').focus();
   };
   document.getElementById('btnCancelNewGame').onclick = () => newGameModal.classList.add('hidden');
   document.getElementById('btnConfirmNewGame').onclick = () => {
     const title = document.getElementById('newGameTitle').value.trim() || 'New Arcade Game';
-    const desc = document.getElementById('newGameDesc').value.trim() || 'Custom multi-file game.';
-    const tpl = document.getElementById('newGameTemplate').value;
+    const desc = document.getElementById('newGameDesc').value.trim() || 'Custom game.';
+    const tpl = newGameTemplate.value;
     let files = {};
-    if (tpl === 'canvas') {
+    if (tpl === 'paste') {
+      const pasted = wrapPastedCodeAsHtml(newGamePasteCode.value, title);
+      if (!pasted) return showToast('Please paste your game code first');
+      files = { 'index.html': pasted };
+    } else if (tpl === 'canvas') {
       files = {
         'index.html': `<!DOCTYPE html>\n<html><head><meta charset="UTF-8"><link rel="stylesheet" href="./style.css"></head>\n<body><canvas id="c" width="600" height="400"></canvas><script type="module" src="./main.js"><\/script></body></html>`,
         'style.css': `body{margin:0;background:#090d16;display:grid;place-items:center;height:100vh;}canvas{border:2px solid #38bdf8;border-radius:8px;}`,
@@ -3206,6 +3240,10 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     up.value = '__upload__';
     up.textContent = 'Upload a new .zip, .html, folder, or files...';
     postSourceSelect.appendChild(up);
+    const pasteOpt = document.createElement('option');
+    pasteOpt.value = '__paste__';
+    pasteOpt.textContent = 'Paste HTML / Game Code directly (no file needed)...';
+    postSourceSelect.appendChild(pasteOpt);
     games.forEach(g => {
       const opt = document.createElement('option');
       opt.value = g.id;
@@ -3240,7 +3278,9 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
         document.getElementById('postDesc').value = found.description || '';
       }
     }
+    document.getElementById('postPasteCode').value = '';
     document.getElementById('postUploadArea').classList.toggle('hidden', postSourceSelect.value !== '__upload__');
+    document.getElementById('postPasteArea').classList.toggle('hidden', postSourceSelect.value !== '__paste__');
     postGameModal.classList.remove('hidden');
   }
 
@@ -3264,15 +3304,18 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
 
     populatePostSources(true);
     postSourceSelect.value = '__keep__';
+    document.getElementById('postPasteCode').value = '';
     document.getElementById('postUploadArea').classList.add('hidden');
+    document.getElementById('postPasteArea').classList.add('hidden');
     postGameModal.classList.remove('hidden');
   }
 
   postSourceSelect.onchange = () => {
-    const isUp = postSourceSelect.value === '__upload__';
-    document.getElementById('postUploadArea').classList.toggle('hidden', !isUp);
-    if (!isUp) {
-      const found = games.find(g => g.id === postSourceSelect.value);
+    const val = postSourceSelect.value;
+    document.getElementById('postUploadArea').classList.toggle('hidden', val !== '__upload__');
+    document.getElementById('postPasteArea').classList.toggle('hidden', val !== '__paste__');
+    if (val !== '__upload__' && val !== '__paste__' && val !== '__keep__') {
+      const found = games.find(g => g.id === val);
       if (found) {
         document.getElementById('postTitle').value = found.title;
         document.getElementById('postDesc').value = found.description || '';
@@ -3366,6 +3409,9 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     let filesToPublish = null;
     if (postSourceSelect.value === '__upload__') {
       filesToPublish = pendingPostFiles;
+    } else if (postSourceSelect.value === '__paste__') {
+      const pasted = wrapPastedCodeAsHtml(document.getElementById('postPasteCode').value, title);
+      if (pasted) filesToPublish = { 'index.html': pasted };
     } else if (postSourceSelect.value !== '__keep__') {
       const found = games.find(g => g.id === postSourceSelect.value);
       if (found) filesToPublish = found.files;
@@ -3373,12 +3419,16 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
 
     if (!title) { errEl.textContent = 'Please enter a game title.'; errEl.classList.remove('hidden'); return; }
     if (!isUpdate && (!filesToPublish || !Object.keys(filesToPublish).length)) {
-      errEl.textContent = 'Please choose a game from your library or upload game files.';
+      errEl.textContent = postSourceSelect.value === '__paste__'
+        ? 'Please paste your game code first.'
+        : 'Please choose a game from your library, paste code, or upload game files.';
       errEl.classList.remove('hidden');
       return;
     }
-    if (isUpdate && postSourceSelect.value === '__upload__' && (!filesToPublish || !Object.keys(filesToPublish).length)) {
-      errEl.textContent = 'Please select new game files, or pick "Keep current published game files".';
+    if (isUpdate && (postSourceSelect.value === '__upload__' || postSourceSelect.value === '__paste__') && (!filesToPublish || !Object.keys(filesToPublish).length)) {
+      errEl.textContent = postSourceSelect.value === '__paste__'
+        ? 'Please paste your updated game code, or pick "Keep current published game files".'
+        : 'Please select new game files, or pick "Keep current published game files".';
       errEl.classList.remove('hidden');
       return;
     }
