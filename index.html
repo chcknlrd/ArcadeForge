@@ -333,7 +333,11 @@
   .avatar {
     width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
     font-weight: 800; font-size: 12px; color: #fff; flex-shrink: 0; text-transform: uppercase;
+    overflow: hidden; position: relative;
   }
+  .avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .avatar-editable { cursor: pointer; outline: 2px solid transparent; transition: outline-color .15s, filter .15s; }
+  .avatar-editable:hover { outline-color: var(--accent); filter: brightness(1.1); }
   .avatar-lg { width: 64px; height: 64px; font-size: 24px; }
   .avatar-md { width: 40px; height: 40px; font-size: 16px; }
 
@@ -579,7 +583,7 @@
     <div class="watch-container">
       <div class="watch-stage" id="watchStage">
         <div class="watch-loading" id="watchLoading">Loading game...</div>
-        <iframe id="watchFrame" sandbox="allow-scripts allow-pointer-lock allow-modals"></iframe>
+        <iframe id="watchFrame" sandbox="allow-scripts allow-same-origin allow-pointer-lock allow-modals allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads" allow="autoplay; fullscreen; gamepad; pointer-lock"></iframe>
       </div>
 
       <div class="watch-title-row">
@@ -703,7 +707,7 @@
       </div>
 
       <div class="runner-stage">
-        <iframe id="gameFrame" sandbox="allow-scripts allow-pointer-lock allow-modals allow-same-origin"></iframe>
+        <iframe id="gameFrame" sandbox="allow-scripts allow-same-origin allow-pointer-lock allow-modals allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads" allow="autoplay; fullscreen; gamepad; pointer-lock"></iframe>
       </div>
 
       <div class="gamepad-bar hidden" id="gamepadBar">
@@ -1061,36 +1065,74 @@
       return full;
     });
 
+    // Rewrite relative imports inside inline <script type="module"> blocks (leaves https:// CDN & Firebase imports untouched)
+    html = html.replace(/(<script\b[^>]*type\s*=\s*['"]module['"][^>]*>)([\s\S]*?)(<\/script>)/gi, (full, open, js, close) => {
+      return open + rewriteJs(baseFile, js, blobMap) + close;
+    });
+
+    const entryBaseDir = baseFile.includes('/') ? baseFile.slice(0, baseFile.lastIndexOf('/') + 1) : '';
     const shim = `<script>
 (function(){
   const VFS = ${JSON.stringify(blobMap)};
+  const BASE_DIR = ${JSON.stringify(entryBaseDir)};
   function mapUrl(u) {
     if (typeof u !== 'string') return u;
-    if (/^(https?:|data:|blob:)/i.test(u)) return u;
-    const clean = u.replace(/^\\.\\//, '').replace(/^\\//, '').split('?')[0].split('#')[0];
-    return VFS[clean] || u;
+    if (/^(https?:|wss?:|data:|blob:|javascript:|mailto:|#)/i.test(u)) return u;
+    const clean = u.split('?')[0].split('#')[0];
+    const bp = BASE_DIR ? BASE_DIR.replace(/\/$/, '').split('/') : [];
+    const pts = clean.startsWith('/') ? clean.slice(1).split('/') : bp.concat(clean.split('/'));
+    const out = [];
+    for (const p of pts) {
+      if (!p || p === '.') continue;
+      if (p === '..') out.pop();
+      else out.push(p);
+    }
+    const key = out.join('/');
+    if (VFS[key]) return VFS[key];
+    const rootKey = clean.replace(/^\.\//, '').replace(/^\//, '');
+    return VFS[rootKey] || u;
   }
   const origFetch = window.fetch;
   window.fetch = function(input, init) {
-    if (typeof input === 'string') input = mapUrl(input);
-    else if (input && input.url) input = new Request(mapUrl(input.url), input);
+    if (typeof input === 'string') {
+      const mapped = mapUrl(input);
+      if (mapped !== input) input = mapped;
+    } else if (input instanceof URL) {
+      const mapped = mapUrl(input.href);
+      if (mapped !== input.href) input = mapped;
+    } else if (input && typeof input.url === 'string') {
+      const mapped = mapUrl(input.url);
+      if (mapped !== input.url) input = new Request(mapped, input);
+    }
     return origFetch.call(this, input, init);
   };
   const origOpen = XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open = function(m, url) {
-    arguments[1] = mapUrl(url);
+    if (typeof url === 'string') {
+      const mapped = mapUrl(url);
+      if (mapped !== url) arguments[1] = mapped;
+    }
     return origOpen.apply(this, arguments);
   };
   const imgDesc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
   if (imgDesc && imgDesc.set) {
     Object.defineProperty(HTMLImageElement.prototype, 'src', {
       get: imgDesc.get,
-      set: function(v) { imgDesc.set.call(this, mapUrl(v)); }
+      set: function(v) { imgDesc.set.call(this, typeof v === 'string' ? mapUrl(v) : v); },
+      configurable: true
     });
   }
   const OrigAudio = window.Audio;
   window.Audio = function(src) { return new OrigAudio(src ? mapUrl(src) : undefined); };
 
+  function safeStr(a) {
+    if (typeof a === 'string') return a;
+    if (a instanceof Error) return a.stack || a.message;
+    if (typeof a === 'object' && a !== null) {
+      try { return JSON.stringify(a); } catch (e) { return String(a); }
+    }
+    return String(a);
+  }
   function post(type, payload) {
     try { parent.postMessage({ __af: true, type, payload }, '*'); } catch(e) {}
   }
@@ -1098,11 +1140,11 @@
     const orig = console[level].bind(console);
     console[level] = (...args) => {
       orig(...args);
-      post('console', { level, text: args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ') });
+      post('console', { level, text: args.map(safeStr).join(' ') });
     };
   });
   window.addEventListener('error', e => post('console', { level: 'error', text: e.message + (e.lineno ? ' (line ' + e.lineno + ')' : '') }));
-  window.addEventListener('unhandledrejection', e => post('console', { level: 'error', text: 'Unhandled Rejection: ' + e.reason }));
+  window.addEventListener('unhandledrejection', e => post('console', { level: 'error', text: 'Unhandled Rejection: ' + safeStr(e.reason) }));
 
   window.addEventListener('message', e => {
     if (e.data && e.data.__afKey) {
@@ -1125,8 +1167,8 @@
 })();
 <\/script>`;
 
-    if (html.includes('<head>')) return html.replace('<head>', '<head>' + shim);
-    if (html.includes('<html>')) return html.replace('<html>', '<html><head>' + shim + '</head>');
+    if (/<head\b[^>]*>/i.test(html)) return html.replace(/<head\b[^>]*>/i, m => m + shim);
+    if (/<html\b[^>]*>/i.test(html)) return html.replace(/<html\b[^>]*>/i, m => m + '<head>' + shim + '</head>');
     return shim + html;
   }
 
@@ -1931,6 +1973,37 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   let pendingPostThumb = '';
 
   const AVATAR_COLORS = ['#0ea5e9','#6366f1','#8b5cf6','#ec4899','#f43f5e','#f97316','#10b981','#14b8a6'];
+  function applyAvatarEl(el, name, color, imgUrl) {
+    if (!el) return;
+    el.style.background = color || pickAvatarColor(name || 'P');
+    if (imgUrl) {
+      el.innerHTML = `<img src="${imgUrl}" alt="" />`;
+    } else {
+      el.textContent = (name || 'P')[0].toUpperCase();
+    }
+  }
+  function avatarInnerHtml(name, imgUrl) {
+    return imgUrl ? `<img src="${imgUrl}" alt="" />` : escapeHtml((name || 'P')[0].toUpperCase());
+  }
+  function resizeSquareAvatar(file) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        const size = 160;
+        const canvas = document.createElement('canvas');
+        canvas.width = size; canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        const scale = Math.max(size / img.width, size / img.height);
+        const w = img.width * scale, h = img.height * scale;
+        ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+        URL.revokeObjectURL(url);
+        resolve(canvas.toDataURL('image/jpeg', 0.84));
+      };
+      img.onerror = e => { URL.revokeObjectURL(url); reject(e); };
+      img.src = url;
+    });
+  }
   function pickAvatarColor(str) {
     let h = 0;
     for (let i = 0; i < (str || '').length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
@@ -1968,6 +2041,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
       username,
       bio: 'Welcome to my ArcadeForge channel!',
       avatarColor: pickAvatarColor(username),
+      avatarImage: '',
       createdAt: Date.now()
     };
     saveLocalProfile();
@@ -1988,6 +2062,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
           username: currentProfile.username,
           bio: currentProfile.bio || '',
           avatarColor: currentProfile.avatarColor,
+          avatarImage: currentProfile.avatarImage || '',
           subscriberCount: 0,
           createdAt: currentProfile.createdAt || Date.now()
         });
@@ -1995,7 +2070,8 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
         await ref.update({
           username: currentProfile.username,
           bio: currentProfile.bio || '',
-          avatarColor: currentProfile.avatarColor
+          avatarColor: currentProfile.avatarColor,
+          avatarImage: currentProfile.avatarImage || ''
         });
       }
     } catch (e) {}
@@ -2034,8 +2110,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   function updateProfileUI() {
     if (!currentProfile) return;
     const av = document.getElementById('headerAvatar');
-    av.textContent = (currentProfile.username || 'P')[0].toUpperCase();
-    av.style.background = currentProfile.avatarColor || '#0ea5e9';
+    applyAvatarEl(av, currentProfile.username, currentProfile.avatarColor, currentProfile.avatarImage);
     document.getElementById('headerUsername').textContent = currentProfile.username;
   }
 
@@ -2148,7 +2223,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
         <span class="yt-play-badge">&#9654; ${g.plays || 0} plays</span>
       </div>
       <div class="yt-info">
-        <div class="avatar" style="background:${avColor}">${escapeHtml(avLetter)}</div>
+        <div class="avatar" style="background:${avColor}">${avatarInnerHtml(g.authorName || "P", g.authorAvatar)}</div>
         <div class="yt-meta-col">
           <div class="yt-title" title="${escapeHtml(g.title)}">${escapeHtml(g.title)}</div>
           <span class="yt-author" data-author="${escapeHtml(g.authorId)}">${escapeHtml(g.authorName || 'Unknown')}</span>
@@ -2224,8 +2299,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
       document.getElementById('commentCount').textContent = g.commentCount || 0;
 
       const av = document.getElementById('watchAuthorAvatar');
-      av.textContent = (g.authorName || 'C')[0].toUpperCase();
-      av.style.background = g.authorColor || pickAvatarColor(g.authorName);
+      applyAvatarEl(av, g.authorName || 'C', g.authorColor, g.authorAvatar);
       document.getElementById('watchAuthorName').textContent = g.authorName || 'Creator';
       document.getElementById('watchChannelLink').onclick = () => {
         closeWatchView();
@@ -2340,8 +2414,16 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   async function loadAuthorSubCount(authorId) {
     try {
       const snap = await fbDb.collection('users').doc(authorId).get();
-      const cnt = snap.exists ? (snap.data().subscriberCount || 0) : 0;
-      document.getElementById('watchAuthorSubs').textContent = `${cnt} subscriber${cnt === 1 ? '' : 's'}`;
+      if (snap.exists) {
+        const d = snap.data();
+        const cnt = d.subscriberCount || 0;
+        document.getElementById('watchAuthorSubs').textContent = `${cnt} subscriber${cnt === 1 ? '' : 's'}`;
+        if (d.avatarImage) {
+          applyAvatarEl(document.getElementById('watchAuthorAvatar'), d.username || 'C', d.avatarColor, d.avatarImage);
+        }
+      } else {
+        document.getElementById('watchAuthorSubs').textContent = '0 subscribers';
+      }
     } catch (e) {}
   }
 
@@ -2465,7 +2547,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
         const avColor = c.authorColor || pickAvatarColor(c.authorName);
         const canDel = currentProfile && (currentProfile.uid === c.authorId || (activeWatchGame && currentProfile.uid === activeWatchGame.authorId));
         item.innerHTML = `
-          <div class="avatar" style="background:${avColor}">${escapeHtml((c.authorName || 'U')[0].toUpperCase())}</div>
+          <div class="avatar" style="background:${avColor}">${avatarInnerHtml(c.authorName || 'U', c.authorAvatar)}</div>
           <div class="comment-body">
             <div class="comment-head">
               <span class="comment-author">${escapeHtml(c.authorName || 'Player')}</span>
@@ -2507,6 +2589,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
         authorId: currentProfile.uid,
         authorName: currentProfile.username,
         authorColor: currentProfile.avatarColor || pickAvatarColor(currentProfile.username),
+        authorAvatar: currentProfile.avatarImage || '',
         text,
         createdAt: Date.now()
       });
@@ -2544,9 +2627,13 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
       const isSub = mySubscribedIds.has(uidToLoad);
       const avColor = prof.avatarColor || pickAvatarColor(prof.username);
 
+      const heroImg = prof.avatarImage || (isMe && currentProfile ? currentProfile.avatarImage : '');
       hero.innerHTML = `
         <div class="channel-hero-left">
-          <div class="avatar avatar-lg" style="background:${avColor}">${escapeHtml((prof.username || 'C')[0].toUpperCase())}</div>
+          ${isMe
+            ? `<label for="inputChannelAvatar" class="avatar avatar-lg avatar-editable" style="background:${avColor}" title="Click to change channel image">${avatarInnerHtml(prof.username || 'C', heroImg)}</label>`
+            : `<div class="avatar avatar-lg" style="background:${avColor}">${avatarInnerHtml(prof.username || 'C', heroImg)}</div>`
+          }
           <div>
             <h2>${escapeHtml(prof.username || 'Creator')}</h2>
             <div class="channel-hero-stats">
@@ -2557,15 +2644,45 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
             <div class="channel-hero-bio">${escapeHtml(prof.bio || '')}</div>
           </div>
         </div>
-        <div style="display:flex;gap:8px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           ${isMe
-            ? '<button class="btn" id="btnEditChannelName">Rename Channel</button><button class="btn" id="btnEditChannelBio">Edit Bio</button><button class="btn btn-green" id="btnChannelPost">+ Post Game</button>'
+            ? `<label class="btn" for="inputChannelAvatar">Change Image</label><input type="file" id="inputChannelAvatar" accept="image/*" class="sr-file-input" /><button class="btn" id="btnEditChannelName">Rename Channel</button><button class="btn" id="btnEditChannelBio">Edit Bio</button><button class="btn btn-green" id="btnChannelPost">+ Post Game</button>`
             : `<button class="btn btn-sub ${isSub ? 'subscribed' : ''}" id="btnChannelSub">${isSub ? 'Subscribed' : 'Subscribe'}</button>`
           }
         </div>
       `;
 
       if (isMe) {
+        const avInput = document.getElementById('inputChannelAvatar');
+        if (avInput) {
+          avInput.addEventListener('change', async () => {
+            const f = avInput.files[0];
+            avInput.value = '';
+            if (!f) return;
+            try {
+              showToast('Updating channel image...');
+              const dataUrl = await resizeSquareAvatar(f);
+              currentProfile.avatarImage = dataUrl;
+              saveLocalProfile();
+              updateProfileUI();
+              await syncProfileToFirestore();
+              // Also update authorAvatar on existing published games by this creator
+              try {
+                const batch = fbDb.batch();
+                channelGames.forEach(cg => {
+                  batch.update(fbDb.collection('games').doc(cg.id), { authorAvatar: dataUrl });
+                  const cached = communityGames.find(x => x.id === cg.id);
+                  if (cached) cached.authorAvatar = dataUrl;
+                });
+                if (channelGames.length) await batch.commit();
+              } catch (e) {}
+              loadChannelPage(uidToLoad);
+              showToast('Channel image updated!');
+            } catch (err) {
+              showToast('Could not update image: ' + err.message);
+            }
+          });
+        }
         document.getElementById('btnEditChannelName').onclick = async () => {
           const nextName = prompt('New channel name:', currentProfile.username || '');
           if (nextName === null) return;
@@ -2774,6 +2891,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
         authorId: currentProfile.uid,
         authorName: currentProfile.username,
         authorColor: currentProfile.avatarColor || pickAvatarColor(currentProfile.username),
+        authorAvatar: currentProfile.avatarImage || '',
         likes: 0,
         dislikes: 0,
         plays: 0,
