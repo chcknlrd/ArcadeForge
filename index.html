@@ -290,8 +290,8 @@
       </div>
     </div>
     <div class="lib-actions">
-      <button class="btn btn-green" id="btnLibRunZip">&#9654; Run .zip</button>
       <button class="btn btn-primary" id="btnNewGame">+ New Game</button>
+      <button class="btn btn-green" id="btnLibRunZip">&#9654; Run .zip</button>
       <button class="btn" id="btnLibImportZip">Import .zip Game</button>
       <button class="btn" id="btnLibImportJson">Import .json</button>
       <input type="file" id="inputLibRunZip" accept=".zip" class="hidden" />
@@ -306,8 +306,8 @@
 
   <div class="drop-overlay hidden" id="libDropOverlay">
     <div class="drop-overlay-inner">
-      <h2>Drop .zip to Run or .json to Import</h2>
-      <p>Automatically unpacks folders, HTML/CSS/JS, WASM, JSON, images, and audio and launches immediately</p>
+      <h2>Drop .zip or .json to Import Game</h2>
+      <p>Automatically unpacks folders, scripts, JSON data, images, and audio into your library</p>
     </div>
   </div>
 </div>
@@ -320,7 +320,6 @@
       <input type="text" id="gameTitleInput" value="Untitled Game" title="Rename Game" />
     </div>
     <div class="studio-right">
-      <button class="btn btn-primary btn-sm hidden" id="btnSaveTempGame">Save to Library</button>
       <button class="btn btn-green btn-sm" id="btnRun">&#9654; Run</button>
       <label style="display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text-dim);cursor:pointer;">
         <input type="checkbox" id="chkAutoRun" checked /> Auto-run
@@ -442,26 +441,14 @@
 <script>
 (() => {
   const STORAGE_KEY = 'arcadeforge_games_v1';
-  const BINARY_EXTS = new Set([
-    'png','jpg','jpeg','gif','webp','bmp','ico','avif',
-    'mp3','wav','ogg','m4a','flac','aac','opus',
-    'mp4','webm','ogv','mov',
-    'woff','woff2','ttf','otf','eot',
-    'wasm','bin','data','pck','glb','zip','gz','br','pdf'
-  ]);
+  const BINARY_EXTS = new Set(['png','jpg','jpeg','gif','webp','bmp','ico','mp3','wav','ogg','m4a','woff','woff2','ttf','otf']);
   const MIME_TYPES = {
     html: 'text/html', htm: 'text/html', css: 'text/css',
     js: 'application/javascript', mjs: 'application/javascript',
-    json: 'application/json', map: 'application/json', gltf: 'model/gltf+json',
-    xml: 'application/xml', svg: 'image/svg+xml', txt: 'text/plain', md: 'text/markdown',
-    csv: 'text/csv', glsl: 'text/plain', frag: 'text/plain', vert: 'text/plain',
+    json: 'application/json', svg: 'image/svg+xml', txt: 'text/plain', md: 'text/markdown',
     png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
-    webp: 'image/webp', bmp: 'image/bmp', ico: 'image/x-icon', avif: 'image/avif',
-    mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4',
-    flac: 'audio/flac', aac: 'audio/aac', opus: 'audio/opus',
-    mp4: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg',
-    woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', otf: 'font/otf', eot: 'application/vnd.ms-fontobject',
-    wasm: 'application/wasm', glb: 'model/gltf-binary', zip: 'application/zip', pdf: 'application/pdf'
+    webp: 'image/webp', ico: 'image/x-icon', mp3: 'audio/mpeg', wav: 'audio/wav',
+    ogg: 'audio/ogg', woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf'
   };
 
   function getExt(path) {
@@ -831,7 +818,7 @@ init();`
 
   /* ==================== STATE & STORAGE ==================== */
   let games = [];
-  let tempGame = null;
+  let tempZipGame = null;
   let activeGameId = null;
   let activeFile = null;
   let activeBlobUrls = [];
@@ -860,7 +847,7 @@ init();`
   }
 
   function getActiveGame() {
-    if (tempGame && tempGame.id === activeGameId) return tempGame;
+    if (tempZipGame && tempZipGame.id === activeGameId) return tempZipGame;
     return games.find(g => g.id === activeGameId) || null;
   }
 
@@ -893,46 +880,13 @@ init();`
     activeBlobUrls = [];
   }
 
-  function findEntryHtml(files) {
-    const paths = Object.keys(files);
-    if (files['index.html'] !== undefined) return 'index.html';
-    if (files['index.htm'] !== undefined) return 'index.htm';
-    const indexCandidates = paths
-      .filter(p => /(^|\/)index\.html?$/i.test(p))
-      .sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
-    if (indexCandidates.length) return indexCandidates[0];
-    const htmlCandidates = paths
-      .filter(p => /\.html?$/i.test(p))
-      .sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
-    if (htmlCandidates.length) return htmlCandidates[0];
-    return null;
-  }
-
-  function rewriteCssUrls(cssPath, cssText, map) {
-    let out = cssText.replace(/url\(\s*(['"]?)([^)'"]+)\1\s*\)/gi, (full, q, rel) => {
-      const trimmed = rel.trim();
-      if (/^(https?:|data:|blob:|#)/i.test(trimmed)) return full;
-      const resolved = resolvePath(cssPath, trimmed);
-      if (resolved && map[resolved]) return `url("${map[resolved]}")`;
-      return full;
-    });
-    out = out.replace(/(@import\s+)(['"])([^'"]+)\2/gi, (full, pre, q, rel) => {
-      const resolved = resolvePath(cssPath, rel.trim());
-      if (resolved && map[resolved]) return `${pre}${q}${map[resolved]}${q}`;
-      return full;
-    });
-    return out;
-  }
-
   function buildRuntimeDocument(files) {
     revokeBlobs();
     const blobMap = {};
-    const entryPath = findEntryHtml(files);
 
-    // First pass: non-JS, non-CSS assets
+    // First pass: non-JS assets
     for (const [path, content] of Object.entries(files)) {
-      const ext = getExt(path);
-      if (ext === 'js' || ext === 'mjs' || ext === 'css') continue;
+      if (getExt(path) === 'js' || getExt(path) === 'mjs') continue;
       const blob = isDataUrl(content)
         ? dataUrlToBlob(content)
         : new Blob([content], { type: getMime(path) });
@@ -941,20 +895,9 @@ init();`
       activeBlobUrls.push(url);
     }
 
-    // CSS pass (two passes for @import chains + url() rewriting)
-    const cssPaths = Object.keys(files).filter(p => getExt(p) === 'css');
-    for (let pass = 0; pass < 2; pass++) {
-      for (const p of cssPaths) {
-        const raw = isDataUrl(files[p]) ? '' : String(files[p]);
-        const rewritten = rewriteCssUrls(p, raw, blobMap);
-        const url = URL.createObjectURL(new Blob([rewritten], { type: 'text/css' }));
-        blobMap[p] = url;
-        activeBlobUrls.push(url);
-      }
-    }
-
-    // JS pass: ES module import/export rewriting (iterative for nested deps)
+    // Second pass: JS files with ES module import/export rewriting (iterative for nested deps)
     const jsPaths = Object.keys(files).filter(p => getExt(p) === 'js' || getExt(p) === 'mjs');
+    // Build raw blobs first as fallback, then rewrite
     const rewriteJs = (path, code, map) => {
       return code.replace(
         /(\b(?:import|export)\b[\s\S]*?\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])(\.{1,2}\/[^'"]+|\/[^'"]+)\2/g,
@@ -968,10 +911,11 @@ init();`
       );
     };
 
+    // Two-pass JS resolution so modules importing other modules get rewritten URLs
     const tempMap = { ...blobMap };
     for (let pass = 0; pass < 3; pass++) {
       for (const p of jsPaths) {
-        const rewritten = rewriteJs(p, String(files[p]), tempMap);
+        const rewritten = rewriteJs(p, files[p], tempMap);
         const url = URL.createObjectURL(new Blob([rewritten], { type: 'application/javascript' }));
         tempMap[p] = url;
         activeBlobUrls.push(url);
@@ -979,69 +923,27 @@ init();`
     }
     Object.assign(blobMap, tempMap);
 
-    let html = entryPath && files[entryPath] !== undefined
-      ? String(files[entryPath])
-      : '<!DOCTYPE html><html><body style="background:#0b0f17;color:#e5e7eb;font-family:sans-serif;padding:24px;"><h3>No HTML entry point found in project.</h3><p style="color:#94a3b8;">Make sure your project or .zip contains an index.html (or .html) file.</p></body></html>';
+    let html = files['index.html'] || '<!DOCTYPE html><html><body><h3 style="color:#fff;font-family:sans-serif;padding:20px;">No index.html found in project.</h3></body></html>';
 
-    const baseFile = entryPath || 'index.html';
-
-    // Rewrite relative src/href/poster/data in entry HTML
-    html = html.replace(/(<(?:script|link|img|audio|video|source|embed|iframe)\b[^>]*?\b(?:src|href|poster)\s*=\s*)(['"])([^'"]+)\2/gi, (full, pre, q, rel) => {
-      const resolved = resolvePath(baseFile, rel);
+    // Rewrite relative src/href in index.html
+    html = html.replace(/(<(?:script|link|img|audio|video|source)\b[^>]*?\b(?:src|href)\s*=\s*)(['"])([^'"]+)\2/gi, (full, pre, q, rel) => {
+      const resolved = resolvePath('index.html', rel);
       if (resolved && blobMap[resolved]) return `${pre}${q}${blobMap[resolved]}${q}`;
       return full;
     });
-    html = html.replace(/(<object\b[^>]*?\bdata\s*=\s*)(['"])([^'"]+)\2/gi, (full, pre, q, rel) => {
-      const resolved = resolvePath(baseFile, rel);
-      if (resolved && blobMap[resolved]) return `${pre}${q}${blobMap[resolved]}${q}`;
-      return full;
-    });
-
-    // Rewrite inline <style> url(...) references
-    html = html.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi, (full, open, css, close) => {
-      return open + rewriteCssUrls(baseFile, css, blobMap) + close;
-    });
-
-    // Rewrite inline <script type="module"> relative imports
-    html = html.replace(/(<script\b[^>]*type\s*=\s*['"]module['"][^>]*>)([\s\S]*?)(<\/script>)/gi, (full, open, js, close) => {
-      return open + rewriteJs(baseFile, js, blobMap) + close;
-    });
-
-    const lowerMap = {};
-    for (const [k, v] of Object.entries(blobMap)) lowerMap[k.toLowerCase()] = v;
-
-    const entryBaseDir = baseFile.includes('/') ? baseFile.slice(0, baseFile.lastIndexOf('/') + 1) : '';
 
     const shim = `<script>
 (function(){
   const VFS = ${JSON.stringify(blobMap)};
-  const VFS_LOWER = ${JSON.stringify(lowerMap)};
-  const BASE_DIR = ${JSON.stringify(entryBaseDir)};
-  function normRel(u) {
-    const clean = u.split('?')[0].split('#')[0];
-    const bp = BASE_DIR ? BASE_DIR.replace(/\\/$/, '').split('/') : [];
-    const pts = clean.startsWith('/') ? clean.slice(1).split('/') : bp.concat(clean.split('/'));
-    const out = [];
-    for (const p of pts) {
-      if (!p || p === '.') continue;
-      if (p === '..') out.pop();
-      else out.push(p);
-    }
-    return out.join('/');
-  }
   function mapUrl(u) {
-    if (u instanceof URL) u = u.href;
     if (typeof u !== 'string') return u;
-    if (/^(https?:|data:|blob:|javascript:|mailto:|#)/i.test(u)) return u;
-    const key = normRel(u);
-    if (VFS[key]) return VFS[key];
-    const cleanRoot = u.replace(/^\\.\\//, '').replace(/^\\//, '').split('?')[0].split('#')[0];
-    if (VFS[cleanRoot]) return VFS[cleanRoot];
-    return VFS_LOWER[key.toLowerCase()] || VFS_LOWER[cleanRoot.toLowerCase()] || u;
+    if (/^(https?:|data:|blob:)/i.test(u)) return u;
+    const clean = u.replace(/^\\.\\//, '').replace(/^\\//, '').split('?')[0].split('#')[0];
+    return VFS[clean] || u;
   }
   const origFetch = window.fetch;
   window.fetch = function(input, init) {
-    if (typeof input === 'string' || input instanceof URL) input = mapUrl(input);
+    if (typeof input === 'string') input = mapUrl(input);
     else if (input && input.url) input = new Request(mapUrl(input.url), input);
     return origFetch.call(this, input, init);
   };
@@ -1050,30 +952,13 @@ init();`
     arguments[1] = mapUrl(url);
     return origOpen.apply(this, arguments);
   };
-  function patchProp(proto, prop) {
-    if (!proto) return;
-    const desc = Object.getOwnPropertyDescriptor(proto, prop);
-    if (desc && desc.set) {
-      Object.defineProperty(proto, prop, {
-        get: desc.get,
-        set: function(v) { desc.set.call(this, mapUrl(v)); },
-        configurable: true
-      });
-    }
+  const imgDesc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+  if (imgDesc && imgDesc.set) {
+    Object.defineProperty(HTMLImageElement.prototype, 'src', {
+      get: imgDesc.get,
+      set: function(v) { imgDesc.set.call(this, mapUrl(v)); }
+    });
   }
-  patchProp(HTMLImageElement.prototype, 'src');
-  patchProp(HTMLMediaElement.prototype, 'src');
-  patchProp(HTMLSourceElement.prototype, 'src');
-  patchProp(HTMLScriptElement.prototype, 'src');
-  patchProp(HTMLLinkElement.prototype, 'href');
-  const origSetAttr = Element.prototype.setAttribute;
-  Element.prototype.setAttribute = function(name, value) {
-    const low = String(name).toLowerCase();
-    if ((low === 'src' || low === 'href' || low === 'poster') && typeof value === 'string') {
-      value = mapUrl(value);
-    }
-    return origSetAttr.call(this, name, value);
-  };
   const OrigAudio = window.Audio;
   window.Audio = function(src) { return new OrigAudio(src ? mapUrl(src) : undefined); };
 
@@ -1111,8 +996,8 @@ init();`
 })();
 <\/script>`;
 
-    if (/<head\b[^>]*>/i.test(html)) return html.replace(/<head\b[^>]*>/i, m => m + shim);
-    if (/<html\b[^>]*>/i.test(html)) return html.replace(/<html\b[^>]*>/i, m => m + '<head>' + shim + '</head>');
+    if (html.includes('<head>')) return html.replace('<head>', '<head>' + shim);
+    if (html.includes('<html>')) return html.replace('<html>', '<html><head>' + shim + '</head>');
     return shim + html;
   }
 
@@ -1188,16 +1073,13 @@ init();`
     activeGameId = id;
     const g = getActiveGame();
     if (!g) return;
-    const isTemp = !!(tempGame && tempGame.id === id);
-    document.getElementById('btnSaveTempGame').classList.toggle('hidden', !isTemp);
     libraryView.classList.add('hidden');
     studioView.classList.remove('hidden');
     studioView.classList.toggle('play-mode', playMode);
     document.getElementById('btnPlayMode').textContent = playMode ? 'Exit Play Mode' : 'Play Mode';
     gameTitleInput.value = g.title;
     const paths = Object.keys(g.files).sort();
-    const entry = findEntryHtml(g.files);
-    activeFile = entry || paths[0] || null;
+    activeFile = g.files['index.html'] !== undefined ? 'index.html' : (paths[0] || null);
     renderFileList();
     loadActiveFileIntoEditor();
     runActiveGame();
@@ -1319,177 +1201,61 @@ init();`
     gameFrame.srcdoc = doc;
   }
 
-  /* ==================== ZIP IMPORT, RUNNER & EXPORT ==================== */
-  function bytesLookBinary(u8) {
-    const len = Math.min(u8.length, 4096);
-    for (let i = 0; i < len; i++) {
-      if (u8[i] === 0) return true;
-    }
-    return false;
-  }
-
-  function uint8ToBase64(u8) {
-    let bin = '';
-    const chunk = 0x8000;
-    for (let i = 0; i < u8.length; i += chunk) {
-      bin += String.fromCharCode.apply(null, u8.subarray(i, i + chunk));
-    }
-    return btoa(bin);
-  }
-
-  async function inflateRawBytes(u8) {
-    if (typeof DecompressionStream === 'undefined') {
-      throw new Error('Offline ZIP decompression requires a modern browser with DecompressionStream');
-    }
-    const ds = new DecompressionStream('deflate-raw');
-    const writer = ds.writable.getWriter();
-    writer.write(u8);
-    writer.close();
-    const buf = await new Response(ds.readable).arrayBuffer();
-    return new Uint8Array(buf);
-  }
-
-  // Lightweight pure-JS ZIP reader fallback when JSZip CDN is unavailable (offline mode)
-  async function parseZipFallback(arrayBuffer) {
-    const view = new DataView(arrayBuffer);
-    const bytes = new Uint8Array(arrayBuffer);
-    let eocd = -1;
-    const minOff = Math.max(0, bytes.length - 65557);
-    for (let i = bytes.length - 22; i >= minOff; i--) {
-      if (view.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
-    }
-    if (eocd < 0) throw new Error('Invalid ZIP file (missing End of Central Directory)');
-    const cdSize = view.getUint32(eocd + 12, true);
-    const cdOffset = view.getUint32(eocd + 16, true);
-    const td = new TextDecoder('utf-8');
-    const entries = [];
-    let ptr = cdOffset;
-    const cdEnd = cdOffset + cdSize;
-    while (ptr < cdEnd && view.getUint32(ptr, true) === 0x02014b50) {
-      const method = view.getUint16(ptr + 10, true);
-      const compSize = view.getUint32(ptr + 20, true);
-      const nameLen = view.getUint16(ptr + 28, true);
-      const extraLen = view.getUint16(ptr + 30, true);
-      const commentLen = view.getUint16(ptr + 32, true);
-      const localOff = view.getUint32(ptr + 42, true);
-      const name = td.decode(bytes.subarray(ptr + 46, ptr + 46 + nameLen));
-      ptr += 46 + nameLen + extraLen + commentLen;
-      if (name.endsWith('/')) continue;
-      if (view.getUint32(localOff, true) !== 0x04034b50) continue;
-      const lNameLen = view.getUint16(localOff + 26, true);
-      const lExtraLen = view.getUint16(localOff + 28, true);
-      const dataStart = localOff + 30 + lNameLen + lExtraLen;
-      const compSlice = bytes.subarray(dataStart, dataStart + compSize);
-      entries.push({
-        relPath: name,
-        getBytes: async () => {
-          if (method === 0) return compSlice;
-          if (method === 8) return await inflateRawBytes(compSlice);
-          throw new Error('Unsupported ZIP compression method: ' + method);
-        }
-      });
-    }
-    return entries;
-  }
-
-  async function unpackZipToFiles(fileOrBuffer) {
+  /* ==================== ZIP IMPORT & EXPORT ==================== */
+  async function unpackZipToFiles(file) {
+    if (typeof JSZip === 'undefined') throw new Error('JSZip failed to load');
+    const zip = await JSZip.loadAsync(file);
     const rawEntries = [];
-    if (typeof JSZip !== 'undefined') {
-      const zip = await JSZip.loadAsync(fileOrBuffer);
-      zip.forEach((relPath, entry) => {
-        if (entry.dir) return;
-        const norm = relPath.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '');
-        if (!norm || norm.startsWith('__MACOSX/') || norm.includes('/__MACOSX/')) return;
-        const base = norm.split('/').pop();
-        if (base === '.DS_Store' || base === 'Thumbs.db') return;
-        rawEntries.push({
-          relPath: norm,
-          getBytes: () => entry.async('uint8array')
-        });
-      });
-    } else {
-      const buf = fileOrBuffer instanceof ArrayBuffer ? fileOrBuffer : await fileOrBuffer.arrayBuffer();
-      const parsed = await parseZipFallback(buf);
-      for (const item of parsed) {
-        const norm = item.relPath.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '');
-        if (!norm || norm.startsWith('__MACOSX/') || norm.includes('/__MACOSX/')) continue;
-        const base = norm.split('/').pop();
-        if (base === '.DS_Store' || base === 'Thumbs.db') continue;
-        rawEntries.push({ relPath: norm, getBytes: item.getBytes });
-      }
-    }
+    zip.forEach((relPath, entry) => {
+      if (entry.dir) return;
+      if (relPath.startsWith('__MACOSX/') || relPath.includes('/__MACOSX/')) return;
+      const base = relPath.split('/').pop();
+      if (base === '.DS_Store' || base === 'Thumbs.db') return;
+      rawEntries.push({ relPath, entry });
+    });
 
     if (!rawEntries.length) throw new Error('ZIP archive contains no usable files');
 
-    // Recursively strip single common wrapping root folders
-    let working = rawEntries.map(e => ({ ...e }));
-    while (working.length) {
-      const firstSeg = working[0].relPath.split('/')[0];
-      if (firstSeg && working.every(e => e.relPath.includes('/') && e.relPath.split('/')[0] === firstSeg)) {
-        const pref = firstSeg + '/';
-        working = working.map(e => ({ ...e, relPath: e.relPath.slice(pref.length) })).filter(e => e.relPath);
-      } else {
-        break;
-      }
+    // Strip single common wrapping root folder if all files share one
+    let prefix = '';
+    const firstSeg = rawEntries[0].relPath.split('/')[0];
+    if (rawEntries.every(e => e.relPath.includes('/') && e.relPath.split('/')[0] === firstSeg)) {
+      prefix = firstSeg + '/';
     }
 
-    const td = new TextDecoder('utf-8');
     const files = {};
-    for (const { relPath, getBytes } of working) {
-      if (!relPath) continue;
-      const u8 = await getBytes();
-      if (isBinaryPath(relPath) || bytesLookBinary(u8)) {
-        files[relPath] = `data:${getMime(relPath)};base64,${uint8ToBase64(u8)}`;
+    for (const { relPath, entry } of rawEntries) {
+      const cleanPath = prefix ? relPath.slice(prefix.length) : relPath;
+      if (!cleanPath) continue;
+      if (isBinaryPath(cleanPath)) {
+        const b64 = await entry.async('base64');
+        files[cleanPath] = `data:${getMime(cleanPath)};base64,${b64}`;
       } else {
-        files[relPath] = td.decode(u8);
+        files[cleanPath] = await entry.async('string');
       }
     }
     return files;
   }
 
-  async function runZipFileDirectly(file) {
+  async function runZipFile(file) {
     try {
-      showToast(`Unpacking ${file.name}...`);
       const files = await unpackZipToFiles(file);
       const title = file.name.replace(/\.zip$/i, '') || 'ZIP Game';
-      tempGame = {
-        id: 'tmp_' + uid(),
+      tempZipGame = {
+        id: uid(),
         title,
-        description: `Running directly from ${file.name}`,
+        description: `Running ${file.name}`,
         updatedAt: Date.now(),
         files
       };
-      openGame(tempGame.id, true);
+      openGame(tempZipGame.id, true);
       showToast(`Running "${title}" (${Object.keys(files).length} files)`);
     } catch (err) {
       showToast('Failed to run .zip: ' + err.message);
     }
   }
 
-  async function runZipFromUrl(url) {
-    try {
-      showToast('Loading .zip from URL...');
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      const buf = await res.arrayBuffer();
-      const files = await unpackZipToFiles(buf);
-      const namePart = url.split('?')[0].split('/').pop() || 'Remote Game.zip';
-      const title = decodeURIComponent(namePart).replace(/\.zip$/i, '') || 'Remote ZIP Game';
-      tempGame = {
-        id: 'tmp_' + uid(),
-        title,
-        description: `Loaded from ${url}`,
-        updatedAt: Date.now(),
-        files
-      };
-      openGame(tempGame.id, true);
-      showToast(`Running "${title}" (${Object.keys(files).length} files)`);
-    } catch (err) {
-      showToast('Failed to load .zip URL: ' + err.message);
-    }
-  }
-
-  async function importZipAsNewGame(file, autoPlay = false) {
+  async function importZipAsNewGame(file) {
     try {
       const files = await unpackZipToFiles(file);
       const title = file.name.replace(/\.zip$/i, '') || 'Imported Game';
@@ -1504,7 +1270,6 @@ init();`
       saveGames();
       renderLibrary();
       showToast(`Imported "${title}" (${Object.keys(files).length} files)`);
-      if (autoPlay) openGame(newGame.id, true);
     } catch (err) {
       showToast('ZIP import failed: ' + err.message);
     }
@@ -1517,12 +1282,11 @@ init();`
       const files = await unpackZipToFiles(file);
       Object.assign(g.files, files);
       g.updatedAt = Date.now();
-      if (!tempGame || tempGame.id !== g.id) saveGames();
-      const entry = findEntryHtml(g.files);
-      if (!activeFile || !g.files[activeFile]) activeFile = entry || Object.keys(g.files)[0];
+      saveGames();
+      if (!activeFile || !g.files[activeFile]) activeFile = g.files['index.html'] ? 'index.html' : Object.keys(g.files)[0];
       renderFileList();
       loadActiveFileIntoEditor();
-      if (entry || document.getElementById('chkAutoRun').checked) runActiveGame();
+      if (files['index.html'] || document.getElementById('chkAutoRun').checked) runActiveGame();
       showToast(`Unpacked ${Object.keys(files).length} files into project`);
     } catch (err) {
       showToast('ZIP unpack failed: ' + err.message);
@@ -1635,21 +1399,10 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   document.getElementById('btnBackLib').onclick = () => {
     revokeBlobs();
     gameFrame.srcdoc = '';
-    tempGame = null;
-    document.getElementById('btnSaveTempGame').classList.add('hidden');
+    tempZipGame = null;
     studioView.classList.add('hidden');
     libraryView.classList.remove('hidden');
     renderLibrary();
-  };
-  document.getElementById('btnSaveTempGame').onclick = () => {
-    if (!tempGame) return;
-    const saved = { ...tempGame, id: uid(), updatedAt: Date.now() };
-    games.unshift(saved);
-    tempGame = null;
-    activeGameId = saved.id;
-    document.getElementById('btnSaveTempGame').classList.add('hidden');
-    saveGames();
-    showToast(`Saved "${saved.title}" to Library`);
   };
   gameTitleInput.addEventListener('change', () => {
     const g = getActiveGame();
@@ -1744,11 +1497,11 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     if (e.dataTransfer.files.length) await addUploadedFileList(e.dataTransfer.files);
   });
 
-  // Library direct run, import & drag-and-drop
+  // Library import & drag-and-drop
   const inputLibRunZip = document.getElementById('inputLibRunZip');
   document.getElementById('btnLibRunZip').onclick = () => inputLibRunZip.click();
   inputLibRunZip.onchange = async () => {
-    if (inputLibRunZip.files[0]) await runZipFileDirectly(inputLibRunZip.files[0]);
+    if (inputLibRunZip.files[0]) await runZipFile(inputLibRunZip.files[0]);
     inputLibRunZip.value = '';
   };
 
@@ -1789,12 +1542,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   libraryView.addEventListener('dragleave', () => { libDragDepth = Math.max(0, libDragDepth - 1); if (!libDragDepth) libDropOverlay.classList.add('hidden'); });
   libraryView.addEventListener('drop', async e => {
     e.preventDefault(); libDragDepth = 0; libDropOverlay.classList.add('hidden');
-    const dropped = Array.from(e.dataTransfer.files);
-    if (dropped.length === 1 && dropped[0].name.toLowerCase().endsWith('.zip')) {
-      await runZipFileDirectly(dropped[0]);
-      return;
-    }
-    for (const f of dropped) {
+    for (const f of e.dataTransfer.files) {
       if (f.name.toLowerCase().endsWith('.zip')) await importZipAsNewGame(f);
       else if (f.name.toLowerCase().endsWith('.json')) await importJsonGame(f);
     }
@@ -1866,8 +1614,6 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   // Boot
   loadGames();
   renderLibrary();
-  const zipParam = new URLSearchParams(window.location.search).get('zip');
-  if (zipParam) runZipFromUrl(zipParam);
 })();
 </script>
 </body>

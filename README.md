@@ -6,11 +6,9 @@
 
 - **Multi-File Runtime Engine**: Converts project files into Blob URLs on the fly, rewrites relative ES Module `import`/`export` statements, and intercepts `fetch()`, `XMLHttpRequest`, `Image`, and `Audio` paths.
 - **Multi-Game Library**: Store, clone, rename, and organize multiple games locally in `localStorage`.
-- **Instant `.zip` Runner, Import & itch.io-Ready Export**:
-  - Click **▶ Run .zip** (or drag and drop a `.zip` onto the Library) to unpack and launch any web game archive immediately in Play Mode—even large archives that exceed `localStorage` limits, with an optional **Save to Library** button.
-  - Launch remote `.zip` archives directly via URL query parameter: `index.html?zip=https://example.com/game.zip`.
-  - Smart entry-point detection (`index.html`, nested `dist/index.html`, or any `.html` file), CSS `url()`/`@import` rewriting, binary asset auto-detection (`.wasm`, audio, video, fonts, models), and a built-in offline ZIP reader fallback when the JSZip CDN is unavailable.
-  - Automatically strips wrapping root folders and ignores `__MACOSX/` and `.DS_Store`.
+- **ZIP Import & itch.io-Ready Export**:
+  - Drag and drop `.zip` archives directly onto the Library to import a new game, or onto the Studio File Explorer to unpack into an active project.
+  - Automatically strips single wrapping root folders and ignores `__MACOSX/` and `.DS_Store`.
   - Export clean `.zip` bundles ready for upload to itch.io, or export a single standalone `.html` build.
 - **Studio Workspace**:
   - Drag-and-drop File Explorer with multi-file upload and inline binary asset previews (images & audio).
