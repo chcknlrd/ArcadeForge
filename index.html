@@ -6,7 +6,6 @@
 <title>ArcadeForge — Multi-File Web Game IDE &amp; Runner</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <style>
   :root {
@@ -494,17 +493,15 @@
     <nav class="nav-tabs">
       <button class="nav-tab active" data-tab="feed" id="tabBtnFeed">Explore</button>
       <button class="nav-tab" data-tab="library" id="tabBtnLibrary">My Library</button>
-      <button class="nav-tab hidden" data-tab="channel" id="tabBtnChannel">Channel</button>
+      <button class="nav-tab" data-tab="channel" id="tabBtnChannel">My Channel</button>
     </nav>
 
     <div class="lib-actions">
       <button class="btn btn-green" id="btnOpenPostModal">+ Post Game</button>
-      <button class="btn btn-primary" id="btnSignInOpen">Sign In</button>
-      <div class="user-pill hidden" id="userPill">
-        <div class="avatar" id="headerAvatar">?</div>
-        <span id="headerUsername">User</span>
+      <div class="user-pill" id="userPill" title="Open My Channel">
+        <div class="avatar" id="headerAvatar">P</div>
+        <span id="headerUsername">Player</span>
       </div>
-      <button class="btn btn-sm hidden" id="btnSignOut">Sign Out</button>
     </div>
   </header>
 
@@ -759,33 +756,6 @@
   </div>
 </div>
 
-<!-- ==================== AUTH MODAL ==================== -->
-<div class="modal-backdrop hidden" id="authModal">
-  <div class="modal">
-    <h3 id="authModalTitle">Sign In to ArcadeForge</h3>
-    <div id="authError" class="form-error hidden"></div>
-    <div class="field hidden" id="authUsernameField">
-      <label>Channel Name</label>
-      <input type="text" id="authUsername" placeholder="e.g. PixelWizard" maxlength="30" />
-    </div>
-    <div class="field">
-      <label>Email</label>
-      <input type="email" id="authEmail" placeholder="you@example.com" />
-    </div>
-    <div class="field">
-      <label>Password</label>
-      <input type="password" id="authPassword" placeholder="At least 6 characters" />
-    </div>
-    <div class="modal-actions">
-      <button class="btn" id="btnCancelAuth">Cancel</button>
-      <button class="btn btn-primary" id="btnSubmitAuth">Sign In</button>
-    </div>
-    <div class="auth-switch" id="authSwitchText">
-      Don't have an account? <a id="btnToggleAuthMode">Create one</a>
-    </div>
-  </div>
-</div>
-
 <!-- ==================== POST GAME MODAL ==================== -->
 <div class="modal-backdrop hidden" id="postGameModal">
   <div class="modal modal-wide">
@@ -808,6 +778,11 @@
         <input type="file" id="inputPostFiles" multiple class="sr-file-input" />
         <input type="file" id="inputPostFolder" webkitdirectory mozdirectory directory multiple class="sr-file-input" />
       </div>
+    </div>
+
+    <div class="field">
+      <label>Your Channel Name</label>
+      <input type="text" id="postAuthorName" placeholder="e.g. PixelWizard" maxlength="30" />
     </div>
 
     <div class="field">
@@ -1940,9 +1915,8 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     measurementId: "G-X6SYWGG8RH"
   };
 
-  let fbAuth = null;
+  const PROFILE_KEY = 'arcadeforge_profile_v1';
   let fbDb = null;
-  let currentUser = null;
   let currentProfile = null;
   let mySubscribedIds = new Set();
   let communityGames = [];
@@ -1953,7 +1927,6 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   let activeWatchGame = null;
   let activeWatchFiles = null;
   let activeChannelUid = null;
-  let authMode = 'signin';
   let pendingPostFiles = null;
   let pendingPostThumb = '';
 
@@ -1977,25 +1950,69 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     return new Date(ms).toLocaleDateString();
   }
 
+  function loadOrCreateLocalProfile() {
+    try {
+      const raw = localStorage.getItem(PROFILE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.uid && parsed.username) {
+          currentProfile = parsed;
+          return currentProfile;
+        }
+      }
+    } catch (e) {}
+    const randNum = Math.floor(1000 + Math.random() * 9000);
+    const username = 'Player' + randNum;
+    currentProfile = {
+      uid: 'u_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36),
+      username,
+      bio: 'Welcome to my ArcadeForge channel!',
+      avatarColor: pickAvatarColor(username),
+      createdAt: Date.now()
+    };
+    saveLocalProfile();
+    return currentProfile;
+  }
+
+  function saveLocalProfile() {
+    try { localStorage.setItem(PROFILE_KEY, JSON.stringify(currentProfile)); } catch (e) {}
+  }
+
+  async function syncProfileToFirestore() {
+    if (!fbDb || !currentProfile) return;
+    try {
+      const ref = fbDb.collection('users').doc(currentProfile.uid);
+      const snap = await ref.get();
+      if (!snap.exists) {
+        await ref.set({
+          username: currentProfile.username,
+          bio: currentProfile.bio || '',
+          avatarColor: currentProfile.avatarColor,
+          subscriberCount: 0,
+          createdAt: currentProfile.createdAt || Date.now()
+        });
+      } else {
+        await ref.update({
+          username: currentProfile.username,
+          bio: currentProfile.bio || '',
+          avatarColor: currentProfile.avatarColor
+        });
+      }
+    } catch (e) {}
+  }
+
   function initFirebase() {
+    loadOrCreateLocalProfile();
+    updateProfileUI();
     if (typeof firebase === 'undefined') {
       showToast('Firebase SDK failed to load (offline mode)');
       return;
     }
     try {
       if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
-      fbAuth = firebase.auth();
       fbDb = firebase.firestore();
-      fbAuth.onAuthStateChanged(async user => {
-        currentUser = user;
-        if (user) {
-          await ensureUserProfile(user);
-          await loadMySubscriptions();
-        } else {
-          currentProfile = null;
-          mySubscribedIds = new Set();
-        }
-        updateAuthUI();
+      syncProfileToFirestore();
+      loadMySubscriptions().then(() => {
         if (activeTab === 'feed') renderCommunityFeed();
         if (activeWatchGame) updateWatchSubAndVoteUI();
       });
@@ -2005,55 +2022,21 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     }
   }
 
-  async function ensureUserProfile(user, desiredUsername) {
-    const ref = fbDb.collection('users').doc(user.uid);
-    const snap = await ref.get();
-    if (snap.exists) {
-      currentProfile = { uid: user.uid, ...snap.data() };
-      return currentProfile;
-    }
-    const username = (desiredUsername || user.displayName || (user.email ? user.email.split('@')[0] : 'Player')).trim().slice(0, 30);
-    const profile = {
-      username,
-      bio: 'Welcome to my ArcadeForge channel!',
-      avatarColor: pickAvatarColor(username),
-      subscriberCount: 0,
-      createdAt: Date.now()
-    };
-    await ref.set(profile);
-    currentProfile = { uid: user.uid, ...profile };
-    return currentProfile;
-  }
-
   async function loadMySubscriptions() {
     mySubscribedIds = new Set();
-    if (!currentUser || !fbDb) return;
+    if (!currentProfile || !fbDb) return;
     try {
-      const snap = await fbDb.collection('users').doc(currentUser.uid).collection('following').get();
+      const snap = await fbDb.collection('users').doc(currentProfile.uid).collection('following').get();
       snap.forEach(doc => mySubscribedIds.add(doc.id));
     } catch (e) {}
   }
 
-  function updateAuthUI() {
-    const btnIn = document.getElementById('btnSignInOpen');
-    const pill = document.getElementById('userPill');
-    const btnOut = document.getElementById('btnSignOut');
-    const tabChan = document.getElementById('tabBtnChannel');
-    if (currentUser && currentProfile) {
-      btnIn.classList.add('hidden');
-      pill.classList.remove('hidden');
-      btnOut.classList.remove('hidden');
-      tabChan.classList.remove('hidden');
-      const av = document.getElementById('headerAvatar');
-      av.textContent = (currentProfile.username || 'U')[0].toUpperCase();
-      av.style.background = currentProfile.avatarColor || '#0ea5e9';
-      document.getElementById('headerUsername').textContent = currentProfile.username;
-    } else {
-      btnIn.classList.remove('hidden');
-      pill.classList.add('hidden');
-      btnOut.classList.add('hidden');
-      if (activeTab !== 'channel') tabChan.classList.add('hidden');
-    }
+  function updateProfileUI() {
+    if (!currentProfile) return;
+    const av = document.getElementById('headerAvatar');
+    av.textContent = (currentProfile.username || 'P')[0].toUpperCase();
+    av.style.background = currentProfile.avatarColor || '#0ea5e9';
+    document.getElementById('headerUsername').textContent = currentProfile.username;
   }
 
   /* ==================== TABS & NAVIGATION ==================== */
@@ -2064,10 +2047,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     document.getElementById('channelTab').classList.toggle('hidden', tab !== 'channel');
     document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
     if (tab === 'channel') {
-      document.getElementById('tabBtnChannel').classList.remove('hidden');
-      loadChannelPage(channelUid || (currentUser ? currentUser.uid : null));
-    } else {
-      if (!currentUser) document.getElementById('tabBtnChannel').classList.add('hidden');
+      loadChannelPage(channelUid || (currentProfile ? currentProfile.uid : null));
     }
     if (tab === 'feed') loadCommunityFeed();
     if (tab === 'library') renderLibrary();
@@ -2076,8 +2056,8 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   document.getElementById('brandHomeBtn').onclick = () => switchTab('feed');
   document.getElementById('tabBtnFeed').onclick = () => switchTab('feed');
   document.getElementById('tabBtnLibrary').onclick = () => switchTab('library');
-  document.getElementById('tabBtnChannel').onclick = () => switchTab('channel', currentUser ? currentUser.uid : activeChannelUid);
-  document.getElementById('userPill').onclick = () => { if (currentUser) switchTab('channel', currentUser.uid); };
+  document.getElementById('tabBtnChannel').onclick = () => switchTab('channel', currentProfile ? currentProfile.uid : activeChannelUid);
+  document.getElementById('userPill').onclick = () => { if (currentProfile) switchTab('channel', currentProfile.uid); };
 
   document.getElementById('globalSearchInput').addEventListener('input', e => {
     searchQuery = e.target.value.trim().toLowerCase();
@@ -2128,10 +2108,6 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
       list = list.filter(g => (g.category || 'Other') === activeCat);
     }
     if (activeSort === 'subs') {
-      if (!currentUser) {
-        grid.innerHTML = '<div class="empty-library">Sign in to see games from channels you subscribe to!</div>';
-        return;
-      }
       list = list.filter(g => mySubscribedIds.has(g.authorId));
     }
     if (searchQuery) {
@@ -2256,7 +2232,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
         switchTab('channel', g.authorId);
       };
 
-      const isOwner = !!(currentUser && currentUser.uid === g.authorId);
+      const isOwner = !!(currentProfile && currentProfile.uid === g.authorId);
       document.getElementById('btnDeletePublished').classList.toggle('hidden', !isOwner);
       document.getElementById('btnWatchRemix').classList.toggle('hidden', !(isOwner || g.allowStudio));
 
@@ -2342,7 +2318,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     }
   };
   document.getElementById('btnDeletePublished').onclick = async () => {
-    if (!activeWatchGame || !currentUser || currentUser.uid !== activeWatchGame.authorId) return;
+    if (!activeWatchGame || !currentProfile || currentProfile.uid !== activeWatchGame.authorId) return;
     if (!confirm(`Delete "${activeWatchGame.title}" from the community?`)) return;
     try {
       const id = activeWatchGame.id;
@@ -2372,7 +2348,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   async function updateWatchSubAndVoteUI() {
     if (!activeWatchGame) return;
     const btnSub = document.getElementById('btnWatchSubscribe');
-    const isSelf = !!(currentUser && currentUser.uid === activeWatchGame.authorId);
+    const isSelf = !!(currentProfile && currentProfile.uid === activeWatchGame.authorId);
     btnSub.classList.toggle('hidden', isSelf);
     const isSubbed = mySubscribedIds.has(activeWatchGame.authorId);
     btnSub.textContent = isSubbed ? 'Subscribed' : 'Subscribe';
@@ -2383,9 +2359,9 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     btnLike.classList.remove('active-like');
     btnDislike.classList.remove('active-dislike');
 
-    if (currentUser && fbDb) {
+    if (currentProfile && fbDb) {
       try {
-        const vSnap = await fbDb.collection('games').doc(activeWatchGame.id).collection('votes').doc(currentUser.uid).get();
+        const vSnap = await fbDb.collection('games').doc(activeWatchGame.id).collection('votes').doc(currentProfile.uid).get();
         if (vSnap.exists) {
           const val = vSnap.data().value;
           if (val === 1) btnLike.classList.add('active-like');
@@ -2397,9 +2373,9 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
 
   async function handleVote(targetVal) {
     if (!activeWatchGame) return;
-    if (!currentUser) { openAuthModal('signin'); return showToast('Sign in to vote'); }
+    if (!currentProfile || !fbDb) return;
     const gameRef = fbDb.collection('games').doc(activeWatchGame.id);
-    const voteRef = gameRef.collection('votes').doc(currentUser.uid);
+    const voteRef = gameRef.collection('votes').doc(currentProfile.uid);
     try {
       await fbDb.runTransaction(async tx => {
         const [gSnap, vSnap] = await Promise.all([tx.get(gameRef), tx.get(voteRef)]);
@@ -2432,11 +2408,11 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   document.getElementById('btnDislike').onclick = () => handleVote(-1);
 
   async function toggleSubscribe(creatorId) {
-    if (!currentUser) { openAuthModal('signin'); return showToast('Sign in to subscribe'); }
-    if (currentUser.uid === creatorId) return;
+    if (!currentProfile || !fbDb) return;
+    if (currentProfile.uid === creatorId) return;
     const creatorRef = fbDb.collection('users').doc(creatorId);
-    const subRef = creatorRef.collection('subscribers').doc(currentUser.uid);
-    const followRef = fbDb.collection('users').doc(currentUser.uid).collection('following').doc(creatorId);
+    const subRef = creatorRef.collection('subscribers').doc(currentProfile.uid);
+    const followRef = fbDb.collection('users').doc(currentProfile.uid).collection('following').doc(creatorId);
     const already = mySubscribedIds.has(creatorId);
     try {
       const batch = fbDb.batch();
@@ -2487,7 +2463,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
         const item = document.createElement('div');
         item.className = 'comment-item';
         const avColor = c.authorColor || pickAvatarColor(c.authorName);
-        const canDel = currentUser && (currentUser.uid === c.authorId || (activeWatchGame && currentUser.uid === activeWatchGame.authorId));
+        const canDel = currentProfile && (currentProfile.uid === c.authorId || (activeWatchGame && currentProfile.uid === activeWatchGame.authorId));
         item.innerHTML = `
           <div class="avatar" style="background:${avColor}">${escapeHtml((c.authorName || 'U')[0].toUpperCase())}</div>
           <div class="comment-body">
@@ -2522,13 +2498,13 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
 
   document.getElementById('btnPostComment').onclick = async () => {
     if (!activeWatchGame) return;
-    if (!currentUser || !currentProfile) { openAuthModal('signin'); return showToast('Sign in to comment'); }
+    if (!currentProfile || !fbDb) return;
     const input = document.getElementById('commentInput');
     const text = input.value.trim();
     if (!text) return;
     try {
       await fbDb.collection('games').doc(activeWatchGame.id).collection('comments').add({
-        authorId: currentUser.uid,
+        authorId: currentProfile.uid,
         authorName: currentProfile.username,
         authorColor: currentProfile.avatarColor || pickAvatarColor(currentProfile.username),
         text,
@@ -2564,7 +2540,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
       gSnap.forEach(d => channelGames.push({ id: d.id, ...d.data() }));
       channelGames.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       const totalPlays = channelGames.reduce((s, g) => s + (g.plays || 0), 0);
-      const isMe = !!(currentUser && currentUser.uid === uidToLoad);
+      const isMe = !!(currentProfile && currentProfile.uid === uidToLoad);
       const isSub = mySubscribedIds.has(uidToLoad);
       const avColor = prof.avatarColor || pickAvatarColor(prof.username);
 
@@ -2583,18 +2559,31 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
         </div>
         <div style="display:flex;gap:8px;">
           ${isMe
-            ? '<button class="btn" id="btnEditChannelBio">Edit Bio</button><button class="btn btn-green" id="btnChannelPost">+ Post Game</button>'
+            ? '<button class="btn" id="btnEditChannelName">Rename Channel</button><button class="btn" id="btnEditChannelBio">Edit Bio</button><button class="btn btn-green" id="btnChannelPost">+ Post Game</button>'
             : `<button class="btn btn-sub ${isSub ? 'subscribed' : ''}" id="btnChannelSub">${isSub ? 'Subscribed' : 'Subscribe'}</button>`
           }
         </div>
       `;
 
       if (isMe) {
+        document.getElementById('btnEditChannelName').onclick = async () => {
+          const nextName = prompt('New channel name:', currentProfile.username || '');
+          if (nextName === null) return;
+          const clean = nextName.trim().slice(0, 30);
+          if (!clean) return;
+          currentProfile.username = clean;
+          currentProfile.avatarColor = pickAvatarColor(clean);
+          saveLocalProfile();
+          updateProfileUI();
+          await syncProfileToFirestore();
+          loadChannelPage(uidToLoad);
+          showToast(`Channel renamed to "${clean}"`);
+        };
         document.getElementById('btnEditChannelBio').onclick = async () => {
           const nextBio = prompt('Update your channel bio:', prof.bio || '');
           if (nextBio === null) return;
-          await fbDb.collection('users').doc(uidToLoad).update({ bio: nextBio.trim() });
-          if (currentProfile) currentProfile.bio = nextBio.trim();
+          if (currentProfile) { currentProfile.bio = nextBio.trim(); saveLocalProfile(); }
+          await syncProfileToFirestore();
           loadChannelPage(uidToLoad);
           showToast('Bio updated');
         };
@@ -2613,81 +2602,18 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     }
   }
 
-  /* ==================== AUTH MODAL ==================== */
-  const authModal = document.getElementById('authModal');
-  function openAuthModal(mode = 'signin') {
-    authMode = mode;
-    document.getElementById('authError').classList.add('hidden');
-    document.getElementById('authModalTitle').textContent = mode === 'signup' ? 'Create Your Channel' : 'Sign In to ArcadeForge';
-    document.getElementById('authUsernameField').classList.toggle('hidden', mode !== 'signup');
-    document.getElementById('btnSubmitAuth').textContent = mode === 'signup' ? 'Create Account' : 'Sign In';
-    document.getElementById('authSwitchText').innerHTML = mode === 'signup'
-      ? 'Already have an account? <a id="btnToggleAuthMode">Sign in</a>'
-      : 'Don\'t have an account? <a id="btnToggleAuthMode">Create one</a>';
-    document.getElementById('btnToggleAuthMode').onclick = () => openAuthModal(mode === 'signup' ? 'signin' : 'signup');
-    authModal.classList.remove('hidden');
-    (mode === 'signup' ? document.getElementById('authUsername') : document.getElementById('authEmail')).focus();
-  }
-
-  document.getElementById('btnSignInOpen').onclick = () => openAuthModal('signin');
-  document.getElementById('btnCancelAuth').onclick = () => authModal.classList.add('hidden');
-  document.getElementById('btnSignOut').onclick = async () => {
-    if (!fbAuth) return;
-    await fbAuth.signOut();
-    showToast('Signed out');
-    if (activeTab === 'channel') switchTab('feed');
-  };
-
-  document.getElementById('btnSubmitAuth').onclick = async () => {
-    if (!fbAuth) return;
-    const errEl = document.getElementById('authError');
-    errEl.classList.add('hidden');
-    const email = document.getElementById('authEmail').value.trim();
-    const pass = document.getElementById('authPassword').value;
-    const uname = document.getElementById('authUsername').value.trim();
-    if (!email || !pass) {
-      errEl.textContent = 'Please enter your email and password.';
-      errEl.classList.remove('hidden');
-      return;
-    }
-    try {
-      if (authMode === 'signup') {
-        if (!uname) {
-          errEl.textContent = 'Please choose a channel name.';
-          errEl.classList.remove('hidden');
-          return;
-        }
-        const cred = await fbAuth.createUserWithEmailAndPassword(email, pass);
-        await cred.user.updateProfile({ displayName: uname });
-        await ensureUserProfile(cred.user, uname);
-        updateAuthUI();
-        showToast(`Welcome, ${uname}!`);
-      } else {
-        await fbAuth.signInWithEmailAndPassword(email, pass);
-        showToast('Signed in!');
-      }
-      authModal.classList.add('hidden');
-    } catch (e) {
-      errEl.textContent = e.message.replace(/^Firebase:\s*/i, '');
-      errEl.classList.remove('hidden');
-    }
-  };
-
   /* ==================== POST / PUBLISH GAME MODAL ==================== */
   const postGameModal = document.getElementById('postGameModal');
   const postSourceSelect = document.getElementById('postSourceSelect');
 
   function openPostModal(preselectLocalId = null) {
-    if (!currentUser || !currentProfile) {
-      openAuthModal('signin');
-      showToast('Sign in to post a game');
-      return;
-    }
+    if (!currentProfile) loadOrCreateLocalProfile();
     pendingPostFiles = null;
     pendingPostThumb = '';
     document.getElementById('postError').classList.add('hidden');
     document.getElementById('postFilesStatus').textContent = 'No files selected';
     document.getElementById('lblPostThumb').textContent = 'Pick Image';
+    document.getElementById('postAuthorName').value = currentProfile.username || 'Player';
     document.getElementById('postTitle').value = '';
     document.getElementById('postDesc').value = '';
     document.getElementById('postAllowStudio').checked = false;
@@ -2789,9 +2715,18 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   document.getElementById('btnCancelPost').onclick = () => postGameModal.classList.add('hidden');
 
   document.getElementById('btnConfirmPost').onclick = async () => {
-    if (!currentUser || !currentProfile || !fbDb) return;
+    if (!currentProfile) loadOrCreateLocalProfile();
+    if (!fbDb) return showToast('Firebase not connected');
     const errEl = document.getElementById('postError');
     errEl.classList.add('hidden');
+    const authorInput = document.getElementById('postAuthorName').value.trim().slice(0, 30);
+    if (authorInput && authorInput !== currentProfile.username) {
+      currentProfile.username = authorInput;
+      currentProfile.avatarColor = pickAvatarColor(authorInput);
+      saveLocalProfile();
+      updateProfileUI();
+    }
+    await syncProfileToFirestore();
     const title = document.getElementById('postTitle').value.trim();
     const description = document.getElementById('postDesc').value.trim();
     const category = document.getElementById('postCategory').value;
@@ -2836,7 +2771,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
         category,
         thumbnail: pendingPostThumb || '',
         allowStudio,
-        authorId: currentUser.uid,
+        authorId: currentProfile.uid,
         authorName: currentProfile.username,
         authorColor: currentProfile.avatarColor || pickAvatarColor(currentProfile.username),
         likes: 0,
