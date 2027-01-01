@@ -426,9 +426,32 @@
 
   .feed-bar {
     max-width: 1360px; margin: 0 auto 20px;
-    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    display: flex; flex-direction: column; gap: 10px;
   }
+  .feed-bar-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .pill-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .cat-scroll-wrap {
+    display: flex; align-items: center; gap: 6px; position: relative; min-width: 0;
+  }
+  .cat-scroll-row {
+    flex: 1; display: flex; align-items: center; gap: 7px; overflow-x: auto;
+    padding: 2px 2px 6px; scrollbar-width: thin; scrollbar-color: var(--border) transparent;
+    scroll-behavior: smooth;
+  }
+  .cat-scroll-row::-webkit-scrollbar { height: 5px; }
+  .cat-scroll-row::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; }
+  .cat-scroll-row .chip { flex-shrink: 0; white-space: nowrap; }
+  .cat-scroll-arrow {
+    width: 28px; height: 28px; border-radius: 50%; flex-shrink: 0;
+    background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-dim);
+    display: grid; place-items: center; font-size: 13px; font-weight: 700;
+  }
+  .cat-scroll-arrow:hover { border-color: var(--accent); color: var(--text); }
+  .extra-cats-picker {
+    display: flex; flex-wrap: wrap; gap: 6px; max-height: 112px; overflow-y: auto;
+    padding: 8px; background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .extra-cats-picker .chip { padding: 4px 10px; font-size: 11px; }
   .chip {
     padding: 6px 13px; border-radius: 999px; font-size: 12px; font-weight: 600;
     background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-dim);
@@ -753,20 +776,18 @@
     <!-- TAB 1: COMMUNITY FEED -->
     <div id="feedTab">
       <div class="feed-bar">
-        <div class="pill-row" id="sortChips">
-          <button class="chip active" data-sort="newest">Newest</button>
-          <button class="chip" data-sort="plays">Most Played</button>
-          <button class="chip" data-sort="likes">Most Liked</button>
-          <button class="chip" data-sort="subs">Subscriptions</button>
+        <div class="feed-bar-top">
+          <div class="pill-row" id="sortChips">
+            <button class="chip active" data-sort="newest">Newest</button>
+            <button class="chip" data-sort="plays">Most Played</button>
+            <button class="chip" data-sort="likes">Most Liked</button>
+            <button class="chip" data-sort="subs">Subscriptions</button>
+          </div>
         </div>
-        <div class="pill-row" id="catChips">
-          <button class="chip active" data-cat="All">All</button>
-          <button class="chip" data-cat="Arcade">Arcade</button>
-          <button class="chip" data-cat="Action">Action</button>
-          <button class="chip" data-cat="Puzzle">Puzzle</button>
-          <button class="chip" data-cat="Platformer">Platformer</button>
-          <button class="chip" data-cat="RPG">RPG</button>
-          <button class="chip" data-cat="Other">Other</button>
+        <div class="cat-scroll-wrap">
+          <button class="cat-scroll-arrow" id="btnCatLeft" title="Scroll categories left">&#8249;</button>
+          <div class="cat-scroll-row" id="catChips"></div>
+          <button class="cat-scroll-arrow" id="btnCatRight" title="Scroll categories right">&#8250;</button>
         </div>
       </div>
       <div class="lib-grid" id="communityGrid"></div>
@@ -777,14 +798,13 @@
       <section class="quick-play" id="quickPlayBox">
         <div class="quick-play-text">
           <h2>Drop a game here to play</h2>
-          <p>Supports <strong>.html</strong>, <strong>.zip</strong>, <strong>folders</strong>, <strong>.json</strong>, or multiple game files — plays right away.</p>
+          <p>Supports <strong>.html</strong>, <strong>.zip</strong>, <strong>.json</strong>, multiple game files, or pasted HTML code — plays right away.</p>
         </div>
         <div class="quick-play-btns">
           <label class="btn btn-green btn-lg" for="inputQuickFiles" id="btnQuickPlayFiles">&#9654; Upload File(s) / .zip</label>
-          <label class="btn btn-primary btn-lg" for="inputQuickFolder" id="btnQuickPlayFolder">📁 Upload Folder</label>
+          <button class="btn btn-primary btn-lg" id="btnQuickPasteHtml">&lt;/&gt; Paste HTML Code</button>
           <button class="btn btn-lg" id="btnNewGame">+ New Blank Game</button>
           <input type="file" id="inputQuickFiles" multiple class="sr-file-input" />
-          <input type="file" id="inputQuickFolder" webkitdirectory mozdirectory directory multiple class="sr-file-input" />
         </div>
       </section>
       <div class="lib-grid" id="libraryGrid"></div>
@@ -855,7 +875,7 @@
             <span id="watchPlays">0 plays</span>
             <span>&bull;</span>
             <span id="watchDate">Just now</span>
-            <span class="card-badge" id="watchCategory">Arcade</span>
+            <span id="watchCategories" style="display:inline-flex;gap:6px;flex-wrap:wrap;align-items:center;"></span>
             <span class="version-pill" id="watchVersion">v1.0</span>
           </div>
         </div>
@@ -929,16 +949,14 @@
         <div style="display:flex;gap:2px;">
           <button class="btn-icon" id="btnNewFile" title="New File">+📄</button>
           <button class="btn-icon" id="btnUploadFiles" title="Upload Files">⬆</button>
-          <label class="btn-icon" for="inputUploadFolder" id="btnUploadFolder" title="Upload Folder">📁</label>
           <button class="btn-icon" id="btnStudioImportZip" title="Unpack .zip into Project">📦</button>
         </div>
       </div>
       <div class="file-list" id="fileList"></div>
       <div style="padding:8px 10px;font-size:11px;color:var(--text-dim);border-top:1px solid var(--border);">
-        Drop files, <strong>folders</strong>, or <strong>.zip</strong> here
+        Drop files or <strong>.zip</strong> here
       </div>
       <input type="file" id="inputUploadFiles" multiple class="sr-file-input" />
-      <input type="file" id="inputUploadFolder" webkitdirectory mozdirectory directory multiple class="sr-file-input" />
       <input type="file" id="inputStudioZip" accept=".zip" class="sr-file-input" />
     </aside>
 
@@ -1050,10 +1068,8 @@
       <label>Upload Game File(s) or .zip</label>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
         <label class="btn btn-sm" for="inputPostFiles">Choose File(s) / .zip</label>
-        <label class="btn btn-sm" for="inputPostFolder">Choose Folder</label>
         <span id="postFilesStatus" style="font-size:12px;color:var(--text-dim);">No files selected</span>
         <input type="file" id="inputPostFiles" multiple class="sr-file-input" />
-        <input type="file" id="inputPostFolder" webkitdirectory mozdirectory directory multiple class="sr-file-input" />
       </div>
     </div>
 
@@ -1079,21 +1095,19 @@
 
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
       <div class="field">
-        <label>Category</label>
-        <select id="postCategory">
-          <option value="Arcade">Arcade</option>
-          <option value="Action">Action</option>
-          <option value="Puzzle">Puzzle</option>
-          <option value="Platformer">Platformer</option>
-          <option value="RPG">RPG</option>
-          <option value="Other">Other</option>
-        </select>
+        <label>Primary Category</label>
+        <select id="postCategory"></select>
       </div>
       <div class="field">
         <label>Thumbnail Image (Optional)</label>
         <label class="btn btn-sm" for="inputPostThumb" style="justify-content:center;" id="lblPostThumb">Pick Image</label>
         <input type="file" id="inputPostThumb" accept="image/*" class="sr-file-input" />
       </div>
+    </div>
+
+    <div class="field">
+      <label>Extra Categories (Optional &mdash; pick up to 3 more)</label>
+      <div class="extra-cats-picker" id="postExtraCats"></div>
     </div>
 
     <div id="postUpdateFields" class="hidden" style="display:grid;grid-template-columns:120px 1fr;gap:10px;">
@@ -1567,7 +1581,7 @@
     if (!games.length) {
       const empty = document.createElement('div');
       empty.className = 'empty-library';
-      empty.textContent = 'No games yet. Upload a file, folder, or .zip above to start playing!';
+      empty.textContent = 'No games yet. Upload a file/.zip or paste HTML code above to start playing!';
       libraryGrid.appendChild(empty);
       return;
     }
@@ -2187,22 +2201,6 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     });
   }
 
-  const inputUploadFolder = document.getElementById('inputUploadFolder');
-  const supportsFolderUpload = 'webkitdirectory' in inputUploadFolder;
-  document.getElementById('btnUploadFolder').addEventListener('click', e => {
-    if (!supportsFolderUpload) {
-      e.preventDefault();
-      showToast('Folder upload is not supported on this browser — upload a .zip or select multiple files instead');
-    }
-  });
-  inputUploadFolder.addEventListener('change', async () => {
-    const picked = Array.from(inputUploadFolder.files || []);
-    inputUploadFolder.value = '';
-    if (!picked.length) return;
-    showToast(`Loading ${picked.length} file(s) from folder...`);
-    await addUploadedFileList(picked);
-  });
-
   const inputStudioZip = document.getElementById('inputStudioZip');
   document.getElementById('btnStudioImportZip').onclick = () => inputStudioZip.click();
   inputStudioZip.onchange = async () => {
@@ -2228,21 +2226,6 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     inputQuickFiles.value = '';
     if (!picked.length) return;
     showToast(`Loading ${picked.length} file(s)...`);
-    await playUploadedInput(picked);
-  });
-
-  const inputQuickFolder = document.getElementById('inputQuickFolder');
-  document.getElementById('btnQuickPlayFolder').addEventListener('click', e => {
-    if (!supportsFolderUpload) {
-      e.preventDefault();
-      showToast('Folder upload is not supported on this browser — upload a .zip or select multiple files instead');
-    }
-  });
-  inputQuickFolder.addEventListener('change', async () => {
-    const picked = Array.from(inputQuickFolder.files || []);
-    inputQuickFolder.value = '';
-    if (!picked.length) return;
-    showToast(`Loading ${picked.length} file(s) from folder...`);
     await playUploadedInput(picked);
   });
 
@@ -2301,15 +2284,21 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     newGamePasteArea.classList.toggle('hidden', newGameTemplate.value !== 'paste');
   };
 
-  document.getElementById('btnNewGame').onclick = () => {
+  let launchNewGameInPlayMode = false;
+  function openNewGameModal(mode) {
+    launchNewGameInPlayMode = (mode === 'paste');
     document.getElementById('newGameTitle').value = '';
     document.getElementById('newGameDesc').value = '';
     newGamePasteCode.value = '';
-    newGameTemplate.value = 'paste';
-    newGamePasteArea.classList.remove('hidden');
+    newGameTemplate.value = mode === 'paste' ? 'paste' : 'canvas';
+    newGamePasteArea.classList.toggle('hidden', newGameTemplate.value !== 'paste');
+    document.getElementById('btnConfirmNewGame').innerHTML = mode === 'paste' ? '&#9654; Save &amp; Play' : 'Create Game';
     newGameModal.classList.remove('hidden');
-    document.getElementById('newGameTitle').focus();
-  };
+    (mode === 'paste' ? newGamePasteCode : document.getElementById('newGameTitle')).focus();
+  }
+
+  document.getElementById('btnQuickPasteHtml').onclick = () => openNewGameModal('paste');
+  document.getElementById('btnNewGame').onclick = () => openNewGameModal('blank');
   document.getElementById('btnCancelNewGame').onclick = () => newGameModal.classList.add('hidden');
   document.getElementById('btnConfirmNewGame').onclick = () => {
     const title = document.getElementById('newGameTitle').value.trim() || 'New Arcade Game';
@@ -2341,7 +2330,8 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     games.unshift(g);
     saveGames();
     newGameModal.classList.add('hidden');
-    openGame(g.id, false);
+    renderLibrary();
+    openGame(g.id, launchNewGameInPlayMode && tpl === 'paste');
   };
 
 
@@ -2643,7 +2633,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     let list = communityGames.slice();
 
     if (activeCat !== 'All') {
-      list = list.filter(g => (g.category || 'Other') === activeCat);
+      list = list.filter(g => getGameCategories(g).includes(activeCat));
     }
     if (activeSort === 'subs') {
       list = list.filter(g => mySubscribedIds.has(g.authorId));
@@ -2652,7 +2642,8 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
       list = list.filter(g =>
         (g.title || '').toLowerCase().includes(searchQuery) ||
         (g.authorName || '').toLowerCase().includes(searchQuery) ||
-        (g.description || '').toLowerCase().includes(searchQuery)
+        (g.description || '').toLowerCase().includes(searchQuery) ||
+        getGameCategories(g).some(c => c.toLowerCase().includes(searchQuery))
       );
     }
 
@@ -2671,34 +2662,145 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     list.forEach(g => grid.appendChild(buildCommunityCard(g)));
   }
 
-  const CAT_ICONS = {
-    Arcade: '&#128377;&#65039;',
-    Action: '&#9889;',
-    Puzzle: '&#129513;',
-    Platformer: '&#127939;',
-    RPG: '&#9876;&#65039;',
-    Other: '&#127918;'
-  };
+  const GAME_CATEGORIES = [
+    { name: 'Arcade',          icon: '&#128377;&#65039;', g1: 'rgba(236,72,153,0.45)',  g2: 'rgba(56,189,248,0.45)',  bg: 'linear-gradient(135deg,#181036,#0d1630)' },
+    { name: 'Action',          icon: '&#9889;',           g1: 'rgba(249,115,22,0.5)',   g2: 'rgba(239,68,68,0.4)',    bg: 'linear-gradient(135deg,#2b1016,#180c12)' },
+    { name: 'Adventure',       icon: '&#129517;',         g1: 'rgba(16,185,129,0.48)',  g2: 'rgba(245,158,11,0.4)',   bg: 'linear-gradient(135deg,#0f2622,#1f1a10)' },
+    { name: 'Battle Royale',   icon: '&#128081;',         g1: 'rgba(250,204,21,0.48)',  g2: 'rgba(239,68,68,0.42)',   bg: 'linear-gradient(135deg,#2b1710,#1a0f24)' },
+    { name: 'Board & Card',    icon: '&#127183;',         g1: 'rgba(244,63,94,0.45)',   g2: 'rgba(99,102,241,0.42)',  bg: 'linear-gradient(135deg,#24101f,#12172b)' },
+    { name: 'Bullet Hell',     icon: '&#128165;',         g1: 'rgba(239,68,68,0.52)',   g2: 'rgba(217,70,239,0.45)',  bg: 'linear-gradient(135deg,#2a0d1c,#120b24)' },
+    { name: 'Clicker / Idle',  icon: '&#128433;&#65039;', g1: 'rgba(34,211,238,0.45)',  g2: 'rgba(52,211,153,0.45)',  bg: 'linear-gradient(135deg,#0d242b,#0f241c)' },
+    { name: 'Co-op',           icon: '&#129309;',         g1: 'rgba(56,189,248,0.48)',  g2: 'rgba(52,211,153,0.45)',  bg: 'linear-gradient(135deg,#0f2036,#0c2620)' },
+    { name: 'Driving',         icon: '&#128663;',         g1: 'rgba(245,158,11,0.48)',  g2: 'rgba(56,189,248,0.42)',  bg: 'linear-gradient(135deg,#261c0f,#101c2e)' },
+    { name: 'Dungeon Crawler', icon: '&#128481;&#65039;', g1: 'rgba(139,92,246,0.48)',  g2: 'rgba(239,68,68,0.38)',   bg: 'linear-gradient(135deg,#1d102b,#210f17)' },
+    { name: 'Educational',     icon: '&#127891;',         g1: 'rgba(59,130,246,0.48)',  g2: 'rgba(16,185,129,0.42)',  bg: 'linear-gradient(135deg,#10203a,#0e2620)' },
+    { name: 'Endless Runner',  icon: '&#128168;',         g1: 'rgba(14,165,233,0.5)',   g2: 'rgba(251,191,36,0.42)',  bg: 'linear-gradient(135deg,#0c2136,#261f10)' },
+    { name: 'Fighting',        icon: '&#129354;',         g1: 'rgba(220,38,38,0.52)',   g2: 'rgba(249,115,22,0.45)',  bg: 'linear-gradient(135deg,#2e0f12,#24150c)' },
+    { name: 'Horror',          icon: '&#128123;',         g1: 'rgba(185,28,28,0.5)',    g2: 'rgba(88,28,135,0.48)',   bg: 'linear-gradient(135deg,#1a090d,#13091f)' },
+    { name: 'Metroidvania',    icon: '&#128506;&#65039;', g1: 'rgba(168,85,247,0.48)',  g2: 'rgba(20,184,166,0.45)',  bg: 'linear-gradient(135deg,#1d1130,#0d2424)' },
+    { name: 'Multiplayer',     icon: '&#127760;',         g1: 'rgba(56,189,248,0.5)',   g2: 'rgba(99,102,241,0.48)',  bg: 'linear-gradient(135deg,#0f1e38,#161336)' },
+    { name: 'Music & Rhythm',  icon: '&#127925;',         g1: 'rgba(236,72,153,0.52)',  g2: 'rgba(168,85,247,0.48)',  bg: 'linear-gradient(135deg,#2b102c,#171036)' },
+    { name: 'Open World',      icon: '&#127956;&#65039;', g1: 'rgba(34,197,94,0.45)',   g2: 'rgba(56,189,248,0.45)',  bg: 'linear-gradient(135deg,#0e261a,#0f2036)' },
+    { name: 'Parkour',         icon: '&#129336;',         g1: 'rgba(6,182,212,0.48)',   g2: 'rgba(249,115,22,0.42)',  bg: 'linear-gradient(135deg,#0d242c,#261810)' },
+    { name: 'Physics',         icon: '&#9883;&#65039;',   g1: 'rgba(56,189,248,0.48)',  g2: 'rgba(192,132,252,0.45)', bg: 'linear-gradient(135deg,#0f1f36,#1d1433)' },
+    { name: 'Platformer',      icon: '&#127939;',         g1: 'rgba(251,191,36,0.45)',  g2: 'rgba(14,165,233,0.42)',  bg: 'linear-gradient(135deg,#10253a,#1d1b30)' },
+    { name: 'Puzzle',          icon: '&#129513;',         g1: 'rgba(167,139,250,0.5)',  g2: 'rgba(56,189,248,0.4)',   bg: 'linear-gradient(135deg,#19133a,#0e1a2e)' },
+    { name: 'Racing',          icon: '&#127950;&#65039;', g1: 'rgba(239,68,68,0.5)',    g2: 'rgba(250,204,21,0.45)',  bg: 'linear-gradient(135deg,#2b1014,#241e0d)' },
+    { name: 'Retro',           icon: '&#128126;',         g1: 'rgba(217,70,239,0.5)',   g2: 'rgba(34,211,238,0.48)',  bg: 'linear-gradient(135deg,#250f36,#0c2130)' },
+    { name: 'Roguelike',       icon: '&#128128;',         g1: 'rgba(244,63,94,0.48)',   g2: 'rgba(139,92,246,0.45)',  bg: 'linear-gradient(135deg,#260f19,#18102e)' },
+    { name: 'RPG',             icon: '&#9876;&#65039;',   g1: 'rgba(52,211,153,0.48)',  g2: 'rgba(139,92,246,0.42)',  bg: 'linear-gradient(135deg,#0b2620,#16102e)' },
+    { name: 'Sandbox',         icon: '&#129521;',         g1: 'rgba(245,158,11,0.48)',  g2: 'rgba(34,197,94,0.42)',   bg: 'linear-gradient(135deg,#261d0f,#102418)' },
+    { name: 'Shooter',         icon: '&#127919;',         g1: 'rgba(239,68,68,0.48)',   g2: 'rgba(56,189,248,0.42)',  bg: 'linear-gradient(135deg,#261015,#0f1d30)' },
+    { name: 'Simulation',      icon: '&#9881;&#65039;',   g1: 'rgba(99,102,241,0.48)',  g2: 'rgba(45,212,191,0.42)',  bg: 'linear-gradient(135deg,#161836,#0d2424)' },
+    { name: 'Space',           icon: '&#128640;',         g1: 'rgba(99,102,241,0.52)',  g2: 'rgba(56,189,248,0.45)',  bg: 'linear-gradient(135deg,#0c0f2b,#09172e)' },
+    { name: 'Sports',          icon: '&#9917;',           g1: 'rgba(34,197,94,0.5)',    g2: 'rgba(250,204,21,0.42)',  bg: 'linear-gradient(135deg,#0d2616,#24200e)' },
+    { name: 'Stealth',         icon: '&#129399;',         g1: 'rgba(71,85,105,0.55)',   g2: 'rgba(139,92,246,0.42)',  bg: 'linear-gradient(135deg,#111827,#171029)' },
+    { name: 'Strategy',        icon: '&#9823;&#65039;',   g1: 'rgba(234,179,8,0.46)',   g2: 'rgba(99,102,241,0.46)',  bg: 'linear-gradient(135deg,#241e0e,#151633)' },
+    { name: 'Survival',        icon: '&#128293;',         g1: 'rgba(234,88,12,0.5)',    g2: 'rgba(22,163,74,0.42)',   bg: 'linear-gradient(135deg,#29150b,#0e2415)' },
+    { name: 'Tower Defense',   icon: '&#127984;',         g1: 'rgba(168,85,247,0.48)',  g2: 'rgba(245,158,11,0.44)',  bg: 'linear-gradient(135deg,#1e1233,#261c0e)' },
+    { name: 'Trivia & Word',   icon: '&#128288;',         g1: 'rgba(14,165,233,0.48)',  g2: 'rgba(236,72,153,0.42)',  bg: 'linear-gradient(135deg,#0f2036,#291026)' },
+    { name: 'Visual Novel',    icon: '&#128214;',         g1: 'rgba(244,114,182,0.5)',  g2: 'rgba(129,140,248,0.45)', bg: 'linear-gradient(135deg,#2b1224,#151636)' },
+    { name: 'Other',           icon: '&#127918;',         g1: 'rgba(56,189,248,0.4)',   g2: 'rgba(99,102,241,0.38)',  bg: 'linear-gradient(135deg,#151e34,#0d1220)' }
+  ];
 
-  function getCatSlug(cat) {
-    const c = (cat || 'Other').toLowerCase();
-    return ['arcade','action','puzzle','platformer','rpg','other'].includes(c) ? c : 'other';
+  const CAT_MAP = new Map(GAME_CATEGORIES.map(c => [c.name, c]));
+
+  function getCategoryInfo(name) {
+    return CAT_MAP.get(name) || CAT_MAP.get('Other');
   }
+
+  function getGameCategories(g) {
+    if (Array.isArray(g.categories) && g.categories.length) return g.categories;
+    return [g.category || 'Arcade'];
+  }
+
+  function getCatThumbStyle(catName) {
+    const info = getCategoryInfo(catName);
+    return `background: radial-gradient(circle at 80% 20%, ${info.g1}, transparent 55%), radial-gradient(circle at 20% 85%, ${info.g2}, transparent 55%), ${info.bg};`;
+  }
+
+  function initCategoryUI() {
+    // Populate Explore scrollable category chips
+    const catBar = document.getElementById('catChips');
+    catBar.innerHTML = '';
+    const allBtn = document.createElement('button');
+    allBtn.className = 'chip active';
+    allBtn.dataset.cat = 'All';
+    allBtn.textContent = 'All';
+    catBar.appendChild(allBtn);
+    GAME_CATEGORIES.forEach(c => {
+      const b = document.createElement('button');
+      b.className = 'chip';
+      b.dataset.cat = c.name;
+      b.innerHTML = `${c.icon} ${escapeHtml(c.name)}`;
+      catBar.appendChild(b);
+    });
+    catBar.querySelectorAll('.chip').forEach(ch => {
+      ch.onclick = () => {
+        activeCat = ch.dataset.cat;
+        catBar.querySelectorAll('.chip').forEach(x => x.classList.toggle('active', x === ch));
+        renderCommunityFeed();
+      };
+    });
+    document.getElementById('btnCatLeft').onclick = () => catBar.scrollBy({ left: -260, behavior: 'smooth' });
+    document.getElementById('btnCatRight').onclick = () => catBar.scrollBy({ left: 260, behavior: 'smooth' });
+
+    // Populate Post Modal primary category <select>
+    const sel = document.getElementById('postCategory');
+    sel.innerHTML = '';
+    GAME_CATEGORIES.forEach(c => {
+      const opt = document.createElement('option');
+      opt.value = c.name;
+      opt.textContent = c.name;
+      sel.appendChild(opt);
+    });
+  }
+
+  let selectedExtraCats = new Set();
+  function renderPostExtraCats() {
+    const box = document.getElementById('postExtraCats');
+    const primary = document.getElementById('postCategory').value;
+    selectedExtraCats.delete(primary);
+    box.innerHTML = '';
+    GAME_CATEGORIES.forEach(c => {
+      if (c.name === primary) return;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip' + (selectedExtraCats.has(c.name) ? ' active' : '');
+      b.innerHTML = `${c.icon} ${escapeHtml(c.name)}`;
+      b.onclick = () => {
+        if (selectedExtraCats.has(c.name)) {
+          selectedExtraCats.delete(c.name);
+        } else {
+          if (selectedExtraCats.size >= 3) {
+            return showToast('You can pick up to 3 extra categories (4 total)');
+          }
+          selectedExtraCats.add(c.name);
+        }
+        renderPostExtraCats();
+      };
+      box.appendChild(b);
+    });
+  }
+  document.getElementById('postCategory').addEventListener('change', renderPostExtraCats);
 
   function buildCommunityCard(g) {
     const card = document.createElement('div');
     card.className = 'yt-card';
     const avColor = g.authorColor || pickAvatarColor(g.authorName || 'P');
-    const cat = g.category || 'Arcade';
-    const catSlug = getCatSlug(cat);
+    const cats = getGameCategories(g);
+    const primaryCat = cats[0] || 'Arcade';
+    const info = getCategoryInfo(primaryCat);
+    const extraCount = cats.length > 1 ? ` +${cats.length - 1}` : '';
     const thumbHtml = g.thumbnail
       ? `<img src="${g.thumbnail}" alt="" />`
-      : `<div class="yt-thumb-grid"></div><div class="yt-thumb-icon">${CAT_ICONS[cat] || '&#127918;'}</div>`;
+      : `<div class="yt-thumb-grid"></div><div class="yt-thumb-icon">${info.icon}</div>`;
+    const thumbStyle = g.thumbnail ? '' : `style="${getCatThumbStyle(primaryCat)}"`;
     card.innerHTML = `
-      <div class="yt-thumb cat-${catSlug}">
+      <div class="yt-thumb" ${thumbStyle}>
         ${thumbHtml}
         <div class="yt-hover-play"><div class="yt-hover-play-circle">&#9654;</div></div>
-        <span class="yt-cat-badge">${escapeHtml(cat)}</span>
+        <span class="yt-cat-badge">${escapeHtml(primaryCat + extraCount)}</span>
         <span class="yt-play-badge">&#9654; ${g.plays || 0} plays</span>
       </div>
       <div class="yt-info">
@@ -2726,13 +2828,6 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     ch.onclick = () => {
       activeSort = ch.dataset.sort;
       document.querySelectorAll('#sortChips .chip').forEach(x => x.classList.toggle('active', x === ch));
-      renderCommunityFeed();
-    };
-  });
-  document.querySelectorAll('#catChips .chip').forEach(ch => {
-    ch.onclick = () => {
-      activeCat = ch.dataset.cat;
-      document.querySelectorAll('#catChips .chip').forEach(x => x.classList.toggle('active', x === ch));
       renderCommunityFeed();
     };
   });
@@ -2782,7 +2877,22 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
       document.getElementById('watchTitle').textContent = g.title;
       document.getElementById('watchPlays').textContent = `${(g.plays || 0) + 1} plays`;
       document.getElementById('watchDate').textContent = timeAgo(g.createdAt);
-      document.getElementById('watchCategory').textContent = g.category || 'Arcade';
+      const catsWrap = document.getElementById('watchCategories');
+      catsWrap.innerHTML = '';
+      getGameCategories(g).forEach(catName => {
+        const b = document.createElement('span');
+        b.className = 'card-badge';
+        b.style.cursor = 'pointer';
+        b.textContent = catName;
+        b.title = `Filter Explore by ${catName}`;
+        b.onclick = () => {
+          closeWatchView();
+          activeCat = catName;
+          document.querySelectorAll('#catChips .chip').forEach(x => x.classList.toggle('active', x.dataset.cat === catName));
+          switchTab('feed');
+        };
+        catsWrap.appendChild(b);
+      });
       document.getElementById('watchVersion').textContent = g.version || 'v1.0';
       const chBox = document.getElementById('watchChangelog');
       if (g.updateNotes) {
@@ -3433,7 +3543,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     }
     const up = document.createElement('option');
     up.value = '__upload__';
-    up.textContent = 'Upload a new .zip, .html, folder, or files...';
+    up.textContent = 'Upload a new .zip, .html, or game files...';
     postSourceSelect.appendChild(up);
     const pasteOpt = document.createElement('option');
     pasteOpt.value = '__paste__';
@@ -3462,6 +3572,8 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     document.getElementById('postTitle').value = '';
     document.getElementById('postDesc').value = '';
     document.getElementById('postCategory').value = 'Arcade';
+    selectedExtraCats = new Set();
+    renderPostExtraCats();
 
     populatePostSources(false);
 
@@ -3495,7 +3607,10 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     document.getElementById('postAuthorName').value = currentProfile.username || pubGame.authorName || 'Player';
     document.getElementById('postTitle').value = pubGame.title || '';
     document.getElementById('postDesc').value = pubGame.description || '';
-    document.getElementById('postCategory').value = pubGame.category || 'Arcade';
+    const existingCats = getGameCategories(pubGame);
+    document.getElementById('postCategory').value = CAT_MAP.has(existingCats[0]) ? existingCats[0] : 'Arcade';
+    selectedExtraCats = new Set(existingCats.slice(1).filter(c => CAT_MAP.has(c)));
+    renderPostExtraCats();
 
     populatePostSources(true);
     postSourceSelect.value = '__keep__';
@@ -3550,12 +3665,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     inputPostFiles.value = '';
     if (picked.length) await handlePostFileSelection(picked);
   });
-  const inputPostFolder = document.getElementById('inputPostFolder');
-  inputPostFolder.addEventListener('change', async () => {
-    const picked = Array.from(inputPostFolder.files || []);
-    inputPostFolder.value = '';
-    if (picked.length) await handlePostFileSelection(picked);
-  });
+
 
   // Resize thumbnail to lightweight 480x270 JPEG
   const inputPostThumb = document.getElementById('inputPostThumb');
@@ -3598,6 +3708,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     const title = document.getElementById('postTitle').value.trim();
     const description = document.getElementById('postDesc').value.trim();
     const category = document.getElementById('postCategory').value;
+    const categories = [category, ...Array.from(selectedExtraCats).filter(c => c !== category)];
     const allowStudio = false;
 
     const isUpdate = !!editingPublishedGame;
@@ -3656,6 +3767,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
           title,
           description,
           category,
+          categories,
           allowStudio,
           version,
           updateNotes,
@@ -3694,6 +3806,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
           title,
           description,
           category,
+          categories,
           thumbnail: pendingPostThumb || '',
           allowStudio,
           version: 'v1.0',
@@ -3745,6 +3858,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   try { applyTheme(localStorage.getItem(THEME_KEY) || 'neon'); } catch (e) { applyTheme('neon'); }
 
   // Boot
+  initCategoryUI();
   loadSavedData();
   initFirebase();
   loadGames();
