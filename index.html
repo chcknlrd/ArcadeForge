@@ -26,7 +26,8 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--font-ui); overflow: hidden; }
   button, input, select, textarea { font-family: inherit; color: inherit; }
-  button { cursor: pointer; border: none; background: transparent; }
+  button, label.btn, label.btn-icon { cursor: pointer; }
+  button { border: none; background: transparent; }
 
   .hidden { display: none !important; }
   .sr-file-input { position: fixed; left: -9999px; top: -9999px; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
@@ -332,10 +333,10 @@
         <p>Supports <strong>.html</strong>, <strong>.zip</strong>, <strong>folders</strong>, <strong>.json</strong>, or multiple game files — plays right away.</p>
       </div>
       <div class="quick-play-btns">
-        <button class="btn btn-green btn-lg" id="btnQuickPlayFiles">&#9654; Upload File(s) / .zip</button>
-        <button class="btn btn-primary btn-lg" id="btnQuickPlayFolder">📁 Upload Folder</button>
+        <label class="btn btn-green btn-lg" for="inputQuickFiles" id="btnQuickPlayFiles">&#9654; Upload File(s) / .zip</label>
+        <label class="btn btn-primary btn-lg" for="inputQuickFolder" id="btnQuickPlayFolder">📁 Upload Folder</label>
         <input type="file" id="inputQuickFiles" multiple class="sr-file-input" />
-        <input type="file" id="inputQuickFolder" webkitdirectory directory multiple class="sr-file-input" />
+        <input type="file" id="inputQuickFolder" webkitdirectory mozdirectory directory multiple class="sr-file-input" />
       </div>
     </section>
 
@@ -379,7 +380,7 @@
         <div style="display:flex;gap:2px;">
           <button class="btn-icon" id="btnNewFile" title="New File">+📄</button>
           <button class="btn-icon" id="btnUploadFiles" title="Upload Files">⬆</button>
-          <button class="btn-icon" id="btnUploadFolder" title="Upload Folder">📁</button>
+          <label class="btn-icon" for="inputUploadFolder" id="btnUploadFolder" title="Upload Folder">📁</label>
           <button class="btn-icon" id="btnStudioImportZip" title="Unpack .zip into Project">📦</button>
         </div>
       </div>
@@ -388,7 +389,7 @@
         Drop files, <strong>folders</strong>, or <strong>.zip</strong> here
       </div>
       <input type="file" id="inputUploadFiles" multiple class="sr-file-input" />
-      <input type="file" id="inputUploadFolder" webkitdirectory directory multiple class="sr-file-input" />
+      <input type="file" id="inputUploadFolder" webkitdirectory mozdirectory directory multiple class="sr-file-input" />
       <input type="file" id="inputStudioZip" accept=".zip" class="sr-file-input" />
     </aside>
 
@@ -823,8 +824,9 @@
           </div>
         </div>
         <div class="card-footer">
-          <button class="btn btn-primary btn-sm" data-act="open">Studio</button>
           <button class="btn btn-green btn-sm" data-act="play">&#9654; Play</button>
+          <button class="btn btn-primary btn-sm" data-act="open">Studio</button>
+          <button class="btn btn-sm" data-act="ren">Rename</button>
           <button class="btn btn-sm" data-act="zip">ZIP</button>
           <button class="btn btn-sm" data-act="dup">Clone</button>
           <button class="btn btn-danger btn-sm" data-act="del" style="margin-left:auto;">Del</button>
@@ -832,6 +834,17 @@
       `;
       card.querySelector('[data-act="open"]').onclick = () => openGame(g.id, false);
       card.querySelector('[data-act="play"]').onclick = () => openGame(g.id, true);
+      card.querySelector('[data-act="ren"]').onclick = async () => {
+        const next = prompt('Rename game:', g.title);
+        if (next === null) return;
+        const clean = next.trim();
+        if (!clean || clean === g.title) return;
+        g.title = clean;
+        g.updatedAt = Date.now();
+        await saveGames();
+        renderLibrary();
+        showToast(`Renamed to "${clean}"`);
+      };
       card.querySelector('[data-act="zip"]').onclick = () => exportGameZip(g);
       card.querySelector('[data-act="dup"]').onclick = () => {
         const copy = JSON.parse(JSON.stringify(g));
@@ -1062,37 +1075,6 @@
     return base === '.DS_Store' || base === 'Thumbs.db';
   }
 
-  async function walkDirectoryHandle(dirHandle, prefix, out) {
-    for await (const [name, handle] of dirHandle.entries()) {
-      const path = (prefix + name).replace(/^\/+/, '');
-      if (handle.kind === 'directory') {
-        if (name === '.git' || name === 'node_modules' || name === '__MACOSX') continue;
-        await walkDirectoryHandle(handle, path + '/', out);
-      } else if (handle.kind === 'file') {
-        if (isIgnoredFilePath(path)) continue;
-        const file = await handle.getFile();
-        out.push({ path, file });
-      }
-    }
-  }
-
-  function triggerFolderPicker(fallbackInput, onFiles) {
-    if (typeof window.showDirectoryPicker === 'function' && window.isSecureContext && window.self === window.top && location.protocol !== 'file:') {
-      window.showDirectoryPicker({ mode: 'read' }).then(async dirHandle => {
-        showToast(`Loading folder "${dirHandle.name}"...`);
-        const entries = [];
-        await walkDirectoryHandle(dirHandle, dirHandle.name + '/', entries);
-        if (!entries.length) return showToast('Selected folder has no usable files');
-        await onFiles(entries);
-      }).catch(err => {
-        if (err && err.name === 'AbortError') return;
-        fallbackInput.click();
-      });
-    } else {
-      fallbackInput.click();
-    }
-  }
-
   // Recursively extract files + folders from a drag-and-drop DataTransfer
   async function extractDroppedFiles(dataTransfer) {
     const items = dataTransfer.items ? Array.from(dataTransfer.items) : [];
@@ -1127,10 +1109,15 @@
   }
 
   // Play & save ANY uploaded or dropped input immediately (single .zip, .html, .json, multiple files, or a whole folder)
+  function normalizeInputItems(items) {
+    return Array.from(items || []).map(it => {
+      if (it && it.file instanceof File) return it;
+      return { path: (it.webkitRelativePath || it.name || '').replace(/\\/g, '/').replace(/^\/+/, ''), file: it };
+    });
+  }
+
   async function playUploadedInput(items) {
-    const list = Array.isArray(items)
-      ? items
-      : Array.from(items || []).map(f => ({ path: (f.webkitRelativePath || f.name).replace(/\\/g, '/').replace(/^\/+/, ''), file: f }));
+    const list = normalizeInputItems(items);
     const usable = list.filter(it => it && it.file && !isIgnoredFilePath(it.path));
     if (!usable.length) {
       showToast('No usable files found');
@@ -1353,12 +1340,25 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     else if (target.requestFullscreen) target.requestFullscreen().catch(() => {});
   };
-  gameTitleInput.addEventListener('change', () => {
+  let titleSaveTimer = null;
+  function commitGameTitle(notify = false) {
     const g = getActiveGame();
     if (!g) return;
-    g.title = gameTitleInput.value.trim() || 'Untitled Game';
-    g.updatedAt = Date.now();
-    saveGames();
+    const clean = gameTitleInput.value.trim() || 'Untitled Game';
+    if (g.title !== clean) {
+      g.title = clean;
+      g.updatedAt = Date.now();
+      saveGames();
+      if (notify) showToast(`Renamed to "${clean}"`);
+    }
+  }
+  gameTitleInput.addEventListener('input', () => {
+    clearTimeout(titleSaveTimer);
+    titleSaveTimer = setTimeout(() => commitGameTitle(false), 400);
+  });
+  gameTitleInput.addEventListener('change', () => commitGameTitle(true));
+  gameTitleInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); gameTitleInput.blur(); }
   });
   document.getElementById('btnRun').onclick = runActiveGame;
   document.getElementById('btnPlayMode').onclick = () => {
@@ -1399,9 +1399,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
 
   async function addUploadedFileList(fileListOrEntries) {
     const g = getActiveGame();
-    const list = Array.isArray(fileListOrEntries)
-      ? fileListOrEntries
-      : Array.from(fileListOrEntries || []).map(f => ({ path: (f.webkitRelativePath || f.name).replace(/^\/+/, ''), file: f }));
+    const list = normalizeInputItems(fileListOrEntries);
     const usable = list.filter(it => !isIgnoredFilePath(it.path));
     if (!g || !usable.length) return;
 
@@ -1436,13 +1434,20 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   }
 
   const inputUploadFolder = document.getElementById('inputUploadFolder');
-  document.getElementById('btnUploadFolder').onclick = () => {
-    triggerFolderPicker(inputUploadFolder, addUploadedFileList);
-  };
-  inputUploadFolder.onchange = async () => {
-    if (inputUploadFolder.files.length) await addUploadedFileList(inputUploadFolder.files);
+  const supportsFolderUpload = 'webkitdirectory' in inputUploadFolder;
+  document.getElementById('btnUploadFolder').addEventListener('click', e => {
+    if (!supportsFolderUpload) {
+      e.preventDefault();
+      showToast('Folder upload is not supported on this browser — upload a .zip or select multiple files instead');
+    }
+  });
+  inputUploadFolder.addEventListener('change', async () => {
+    const picked = Array.from(inputUploadFolder.files || []);
     inputUploadFolder.value = '';
-  };
+    if (!picked.length) return;
+    showToast(`Loading ${picked.length} file(s) from folder...`);
+    await addUploadedFileList(picked);
+  });
 
   const inputStudioZip = document.getElementById('inputStudioZip');
   document.getElementById('btnStudioImportZip').onclick = () => inputStudioZip.click();
@@ -1464,20 +1469,28 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
 
   // Library Quick Play (files, folders, .zip, .json) & drag-and-drop
   const inputQuickFiles = document.getElementById('inputQuickFiles');
-  document.getElementById('btnQuickPlayFiles').onclick = () => inputQuickFiles.click();
-  inputQuickFiles.onchange = async () => {
-    if (inputQuickFiles.files.length) await playUploadedInput(inputQuickFiles.files);
+  inputQuickFiles.addEventListener('change', async () => {
+    const picked = Array.from(inputQuickFiles.files || []);
     inputQuickFiles.value = '';
-  };
+    if (!picked.length) return;
+    showToast(`Loading ${picked.length} file(s)...`);
+    await playUploadedInput(picked);
+  });
 
   const inputQuickFolder = document.getElementById('inputQuickFolder');
-  document.getElementById('btnQuickPlayFolder').onclick = () => {
-    triggerFolderPicker(inputQuickFolder, playUploadedInput);
-  };
-  inputQuickFolder.onchange = async () => {
-    if (inputQuickFolder.files.length) await playUploadedInput(inputQuickFolder.files);
+  document.getElementById('btnQuickPlayFolder').addEventListener('click', e => {
+    if (!supportsFolderUpload) {
+      e.preventDefault();
+      showToast('Folder upload is not supported on this browser — upload a .zip or select multiple files instead');
+    }
+  });
+  inputQuickFolder.addEventListener('change', async () => {
+    const picked = Array.from(inputQuickFolder.files || []);
     inputQuickFolder.value = '';
-  };
+    if (!picked.length) return;
+    showToast(`Loading ${picked.length} file(s) from folder...`);
+    await playUploadedInput(picked);
+  });
 
   let libDragDepth = 0;
   const libDropOverlay = document.getElementById('libDropOverlay');
