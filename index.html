@@ -29,6 +29,12 @@
   button { cursor: pointer; border: none; background: transparent; }
 
   .hidden { display: none !important; }
+  .sr-file-input { position: fixed; left: -9999px; top: -9999px; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .empty-library {
+    grid-column: 1 / -1; text-align: center; padding: 48px 20px;
+    background: var(--bg-panel); border: 1px dashed var(--border); border-radius: 14px;
+    color: var(--text-dim); font-size: 14px;
+  }
   .btn {
     display: inline-flex; align-items: center; gap: 6px;
     padding: 7px 13px; border-radius: 8px; font-size: 13px; font-weight: 600;
@@ -328,8 +334,8 @@
       <div class="quick-play-btns">
         <button class="btn btn-green btn-lg" id="btnQuickPlayFiles">&#9654; Upload File(s) / .zip</button>
         <button class="btn btn-primary btn-lg" id="btnQuickPlayFolder">📁 Upload Folder</button>
-        <input type="file" id="inputQuickFiles" multiple class="hidden" />
-        <input type="file" id="inputQuickFolder" webkitdirectory directory multiple class="hidden" />
+        <input type="file" id="inputQuickFiles" multiple class="sr-file-input" />
+        <input type="file" id="inputQuickFolder" webkitdirectory directory multiple class="sr-file-input" />
       </div>
     </section>
 
@@ -352,7 +358,6 @@
       <input type="text" id="gameTitleInput" value="Untitled Game" title="Rename Game" />
     </div>
     <div class="studio-right">
-      <button class="btn btn-primary btn-sm hidden" id="btnSaveTempGame">Save to Library</button>
       <button class="btn btn-sm play-only" id="btnRestartPlay">&#8635; Restart</button>
       <button class="btn btn-sm play-only" id="btnFullscreen">&#x26F6; Fullscreen</button>
       <button class="btn btn-green btn-sm studio-only" id="btnRun">&#9654; Run</button>
@@ -382,9 +387,9 @@
       <div style="padding:8px 10px;font-size:11px;color:var(--text-dim);border-top:1px solid var(--border);">
         Drop files, <strong>folders</strong>, or <strong>.zip</strong> here
       </div>
-      <input type="file" id="inputUploadFiles" multiple class="hidden" />
-      <input type="file" id="inputUploadFolder" webkitdirectory directory multiple class="hidden" />
-      <input type="file" id="inputStudioZip" accept=".zip" class="hidden" />
+      <input type="file" id="inputUploadFiles" multiple class="sr-file-input" />
+      <input type="file" id="inputUploadFolder" webkitdirectory directory multiple class="sr-file-input" />
+      <input type="file" id="inputStudioZip" accept=".zip" class="sr-file-input" />
     </aside>
 
     <!-- Code Editor / Asset Preview -->
@@ -519,379 +524,84 @@
     t._timer = setTimeout(() => t.classList.remove('show'), 2600);
   }
 
-  /* ==================== DEMO GAMES ==================== */
-  function createDemoGames() {
-    return [
-      {
-        id: 'demo_neon_invaders',
-        title: 'Neon Invaders',
-        description: 'Modular 6-file retro arcade shooter with ES modules and Web Audio synth SFX. Arrow keys + Space.',
-        updatedAt: Date.now(),
-        files: {
-          'index.html': `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8" />
-  <title>Neon Invaders</title>
-  <link rel="stylesheet" href="./style.css" />
-</head>
-<body>
-  <div id="hud">
-    <span>SCORE: <b id="score">0</b></span>
-    <span>WAVE: <b id="wave">1</b></span>
-    <span>LIVES: <b id="lives">3</b></span>
-  </div>
-  <canvas id="game" width="640" height="440"></canvas>
-  <p class="hint">Move: &larr; &rarr; &nbsp;|&nbsp; Shoot: Space &nbsp;|&nbsp; Restart: Enter</p>
-  <script type="module" src="./js/main.js"><\/script>
-</body>
-</html>`,
-          'style.css': `* { box-sizing: border-box; margin: 0; padding: 0; }
-body {
-  background: #050811; color: #e2e8f0; font-family: monospace;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  height: 100vh; overflow: hidden;
-}
-#hud {
-  width: 640px; max-width: 95vw; display: flex; justify-content: space-between;
-  padding: 8px 4px; font-size: 15px; color: #38bdf8;
-}
-canvas {
-  background: radial-gradient(circle at 50% 20%, #0f172a, #03050a);
-  border: 2px solid #1e293b; border-radius: 8px; max-width: 95vw; max-height: 78vh;
-  box-shadow: 0 0 30px rgba(56,189,248,0.18);
-}
-.hint { margin-top: 8px; font-size: 12px; color: #64748b; }`,
-          'js/sfx.js': `let ctx = null;
-function ac() {
-  if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
-  if (ctx.state === 'suspended') ctx.resume();
-  return ctx;
-}
-export function playTone(freq, dur = 0.1, type = 'square', slide = 0) {
-  try {
-    const c = ac(), o = c.createOscillator(), g = c.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(freq, c.currentTime);
-    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), c.currentTime + dur);
-    g.gain.setValueAtTime(0.08, c.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
-    o.connect(g); g.connect(c.destination);
-    o.start(); o.stop(c.currentTime + dur);
-  } catch (e) {}
-}`,
-          'js/player.js': `export class Player {
-  constructor(w, h) {
-    this.w = 38; this.h = 16;
-    this.x = w / 2 - this.w / 2;
-    this.y = h - 38;
-    this.speed = 340;
-    this.cooldown = 0;
-  }
-  update(dt, keys, boundsW) {
-    if (keys['ArrowLeft'] || keys['a']) this.x -= this.speed * dt;
-    if (keys['ArrowRight'] || keys['d']) this.x += this.speed * dt;
-    this.x = Math.max(12, Math.min(boundsW - this.w - 12, this.x));
-    this.cooldown = Math.max(0, this.cooldown - dt);
-  }
-  draw(ctx) {
-    ctx.fillStyle = '#38bdf8';
-    ctx.shadowColor = '#38bdf8'; ctx.shadowBlur = 12;
-    ctx.fillRect(this.x, this.y, this.w, this.h);
-    ctx.fillRect(this.x + this.w / 2 - 4, this.y - 7, 8, 7);
-    ctx.shadowBlur = 0;
-  }
-}`,
-          'js/enemies.js': `export function spawnWave(wave) {
-  const list = [];
-  const rows = Math.min(5, 3 + Math.floor(wave / 2));
-  const cols = 8;
-  const colors = ['#f472b6', '#a78bfa', '#34d399', '#fbbf24', '#fb7185'];
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      list.push({
-        x: 70 + c * 62, y: 42 + r * 38, w: 30, h: 20,
-        color: colors[r % colors.length], alive: true
-      });
-    }
-  }
-  return list;
-}`,
-          'js/main.js': `import { Player } from './player.js';
-import { spawnWave } from './enemies.js';
-import { playTone } from './sfx.js';
+  /* ==================== STATE & STORAGE (IndexedDB + Fallback) ==================== */
+  const DB_NAME = 'ArcadeForgeDB';
+  const DB_STORE = 'kv';
+  const DEMO_IDS = new Set(['demo_neon_invaders', 'demo_cyber_maze']);
 
-const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
-const keys = {};
-addEventListener('keydown', e => { keys[e.key] = true; if ([' ','ArrowLeft','ArrowRight'].includes(e.key)) e.preventDefault(); });
-addEventListener('keyup', e => { keys[e.key] = false; });
-
-let player, enemies, bullets, eBullets, score, wave, lives, dir, gameOver;
-
-function reset() {
-  player = new Player(canvas.width, canvas.height);
-  wave = 1; score = 0; lives = 3; dir = 1; gameOver = false;
-  bullets = []; eBullets = [];
-  enemies = spawnWave(wave);
-  syncHud();
-}
-function syncHud() {
-  document.getElementById('score').textContent = score;
-  document.getElementById('wave').textContent = wave;
-  document.getElementById('lives').textContent = lives;
-}
-reset();
-console.log('Neon Invaders initialized!');
-
-let last = performance.now();
-function loop(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
-  last = now;
-
-  if (gameOver) {
-    if (keys['Enter']) reset();
-    ctx.fillStyle = 'rgba(5,8,17,0.8)';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#f87171'; ctx.font = 'bold 34px monospace'; ctx.textAlign = 'center';
-    ctx.fillText('GAME OVER', canvas.width / 2, canvas.height / 2 - 12);
-    ctx.fillStyle = '#94a3b8'; ctx.font = '15px monospace';
-    ctx.fillText('Press ENTER to play again', canvas.width / 2, canvas.height / 2 + 22);
-    requestAnimationFrame(loop);
-    return;
-  }
-
-  player.update(dt, keys, canvas.width);
-  if (keys[' '] && player.cooldown <= 0) {
-    bullets.push({ x: player.x + player.w / 2 - 2, y: player.y - 10, w: 4, h: 12 });
-    player.cooldown = 0.22;
-    playTone(680, 0.08, 'square', -320);
-  }
-
-  bullets.forEach(b => b.y -= 520 * dt);
-  bullets = bullets.filter(b => b.y > -20);
-
-  const speed = 55 + wave * 16;
-  let hitEdge = false;
-  const alive = enemies.filter(e => e.alive);
-  for (const e of alive) {
-    e.x += dir * speed * dt;
-    if (e.x < 14 || e.x + e.w > canvas.width - 14) hitEdge = true;
-    if (Math.random() < 0.0022 * (1 + wave * 0.25)) {
-      eBullets.push({ x: e.x + e.w / 2, y: e.y + e.h, w: 4, h: 10 });
-    }
-  }
-  if (hitEdge) {
-    dir *= -1;
-    alive.forEach(e => e.y += 18);
-  }
-
-  for (const b of bullets) {
-    for (const e of alive) {
-      if (e.alive && b.x < e.x + e.w && b.x + b.w > e.x && b.y < e.y + e.h && b.y + b.h > e.y) {
-        e.alive = false; b.y = -100; score += 100;
-        playTone(220, 0.12, 'sawtooth', -120);
-        syncHud();
-      }
-    }
-  }
-
-  eBullets.forEach(b => b.y += 240 * dt);
-  eBullets = eBullets.filter(b => b.y < canvas.height + 20);
-  for (const b of eBullets) {
-    if (b.x < player.x + player.w && b.x + b.w > player.x && b.y < player.y + player.h && b.y + b.h > player.y) {
-      b.y = 9999; lives--;
-      playTone(130, 0.22, 'sawtooth', -80);
-      syncHud();
-      if (lives <= 0) gameOver = true;
-    }
-  }
-
-  if (enemies.every(e => !e.alive)) {
-    wave++; enemies = spawnWave(wave); syncHud();
-    playTone(520, 0.2, 'triangle', 300);
-  }
-  if (alive.some(e => e.y + e.h >= player.y)) gameOver = true;
-
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  player.draw(ctx);
-  for (const e of enemies) {
-    if (!e.alive) continue;
-    ctx.fillStyle = e.color;
-    ctx.fillRect(e.x, e.y, e.w, e.h);
-    ctx.fillStyle = '#050811';
-    ctx.fillRect(e.x + 6, e.y + 6, 5, 5);
-    ctx.fillRect(e.x + e.w - 11, e.y + 6, 5, 5);
-  }
-  ctx.fillStyle = '#fde047';
-  bullets.forEach(b => ctx.fillRect(b.x, b.y, b.w, b.h));
-  ctx.fillStyle = '#fb7185';
-  eBullets.forEach(b => ctx.fillRect(b.x, b.y, b.w, b.h));
-
-  requestAnimationFrame(loop);
-}
-requestAnimationFrame(loop);`
-        }
-      },
-      {
-        id: 'demo_cyber_maze',
-        title: 'Cyber Maze',
-        description: 'Demonstrates virtual FS fetch() loading of data/levels.json. Collect all cores and reach the exit!',
-        updatedAt: Date.now() - 60000,
-        files: {
-          'index.html': `<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8" />
-  <title>Cyber Maze</title>
-  <link rel="stylesheet" href="./style.css" />
-</head>
-<body>
-  <div id="bar">Level <b id="lvl">1</b> &nbsp;|&nbsp; Cores: <b id="cores">0/0</b></div>
-  <canvas id="c" width="480" height="360"></canvas>
-  <p class="sub">Use Arrow Keys or WASD to navigate</p>
-  <script type="module" src="./js/game.js"><\/script>
-</body>
-</html>`,
-          'style.css': `body { margin:0; background:#070b14; color:#e2e8f0; font-family:monospace; display:flex; flex-direction:column; align-items:center; justify-content:center; height:100vh; }
-#bar { margin-bottom:10px; font-size:15px; color:#a78bfa; }
-canvas { border:2px solid #312e81; border-radius:8px; background:#0b1120; max-width:95vw; }
-.sub { margin-top:8px; font-size:12px; color:#64748b; }`,
-          'data/levels.json': `{
-  "levels": [
-    [
-      "############",
-      "#P..#...C..#",
-      "#.##.#.###.#",
-      "#....#...#.#",
-      "####.###.#.#",
-      "#C.....#...#",
-      "#.####.###.#",
-      "#......C..E#",
-      "############"
-    ],
-    [
-      "############",
-      "#P.#C.....C#",
-      "#..#.#####.#",
-      "##.#.....#.#",
-      "#..#####.#.#",
-      "#.##...#.#.#",
-      "#..#C#...#.#",
-      "##...###..E#",
-      "############"
-    ]
-  ]
-}`,
-          'js/game.js': `const canvas = document.getElementById('c');
-const ctx = canvas.getContext('2d');
-const TILE = 40;
-
-let levels = [], idx = 0, grid = [], player = { x: 1, y: 1 }, collected = 0, total = 0;
-
-async function init() {
-  const res = await fetch('./data/levels.json');
-  const data = await res.json();
-  levels = data.levels;
-  console.log('Loaded', levels.length, 'levels from data/levels.json');
-  loadLevel(0);
-}
-
-function loadLevel(i) {
-  idx = i % levels.length;
-  grid = levels[idx].map(row => row.split(''));
-  collected = 0; total = 0;
-  for (let y = 0; y < grid.length; y++) {
-    for (let x = 0; x < grid[y].length; x++) {
-      if (grid[y][x] === 'P') { player = { x, y }; grid[y][x] = '.'; }
-      if (grid[y][x] === 'C') total++;
-    }
-  }
-  draw();
-}
-
-function move(dx, dy) {
-  const nx = player.x + dx, ny = player.y + dy;
-  const cell = grid[ny]?.[nx];
-  if (!cell || cell === '#') return;
-  player.x = nx; player.y = ny;
-  if (cell === 'C') { grid[ny][nx] = '.'; collected++; }
-  if (cell === 'E' && collected >= total) {
-    console.log('Level cleared!');
-    loadLevel(idx + 1);
-    return;
-  }
-  draw();
-}
-
-addEventListener('keydown', e => {
-  if (e.key === 'ArrowUp' || e.key === 'w') move(0, -1);
-  if (e.key === 'ArrowDown' || e.key === 's') move(0, 1);
-  if (e.key === 'ArrowLeft' || e.key === 'a') move(-1, 0);
-  if (e.key === 'ArrowRight' || e.key === 'd') move(1, 0);
-});
-
-function draw() {
-  document.getElementById('lvl').textContent = idx + 1;
-  document.getElementById('cores').textContent = collected + '/' + total;
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  for (let y = 0; y < grid.length; y++) {
-    for (let x = 0; x < grid[y].length; x++) {
-      const ch = grid[y][x];
-      if (ch === '#') {
-        ctx.fillStyle = '#1e293b';
-        ctx.fillRect(x * TILE + 1, y * TILE + 1, TILE - 2, TILE - 2);
-      } else if (ch === 'C') {
-        ctx.fillStyle = '#fbbf24';
-        ctx.beginPath(); ctx.arc(x * TILE + 20, y * TILE + 20, 8, 0, Math.PI * 2); ctx.fill();
-      } else if (ch === 'E') {
-        ctx.fillStyle = collected >= total ? '#34d399' : '#475569';
-        ctx.fillRect(x * TILE + 6, y * TILE + 6, TILE - 12, TILE - 12);
-      }
-    }
-  }
-  ctx.fillStyle = '#38bdf8';
-  ctx.fillRect(player.x * TILE + 8, player.y * TILE + 8, TILE - 16, TILE - 16);
-}
-
-init();`
-        }
-      }
-    ];
-  }
-
-  /* ==================== STATE & STORAGE ==================== */
   let games = [];
-  let tempGame = null;
   let activeGameId = null;
   let activeFile = null;
   let activeBlobUrls = [];
 
-  function loadGames() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length) {
-          games = parsed;
-          return;
+  function openDb() {
+    return new Promise((resolve, reject) => {
+      if (typeof indexedDB === 'undefined') return reject(new Error('No IndexedDB'));
+      const req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains(DB_STORE)) {
+          req.result.createObjectStore(DB_STORE);
         }
-      }
-    } catch (e) {}
-    games = createDemoGames();
-    saveGames();
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
   }
 
-  function saveGames() {
+  async function idbGet(key) {
+    const db = await openDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(DB_STORE, 'readonly');
+      const req = tx.objectStore(DB_STORE).get(key);
+      req.onsuccess = () => { db.close(); resolve(req.result); };
+      req.onerror = () => { db.close(); reject(req.error); };
+    });
+  }
+
+  async function idbSet(key, val) {
+    const db = await openDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(DB_STORE, 'readwrite');
+      tx.objectStore(DB_STORE).put(val, key);
+      tx.oncomplete = () => { db.close(); resolve(); };
+      tx.onerror = () => { db.close(); reject(tx.error); };
+    });
+  }
+
+  async function loadGames() {
+    let loaded = null;
+    try {
+      const fromDb = await idbGet('games');
+      if (Array.isArray(fromDb)) loaded = fromDb;
+    } catch (e) {}
+
+    if (loaded === null) {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) loaded = parsed;
+        }
+      } catch (e) {}
+    }
+
+    games = Array.isArray(loaded) ? loaded.filter(g => g && !DEMO_IDS.has(g.id)) : [];
+    renderLibrary();
+  }
+
+  async function saveGames() {
+    try {
+      await idbSet('games', games);
+      return;
+    } catch (e) {}
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(games));
     } catch (e) {
-      showToast('Storage quota warning: consider exporting .zip');
+      showToast('Storage full: consider exporting .zip');
     }
   }
 
   function getActiveGame() {
-    if (tempGame && tempGame.id === activeGameId) return tempGame;
     return games.find(g => g.id === activeGameId) || null;
   }
 
@@ -1090,6 +800,13 @@ init();`
 
   function renderLibrary() {
     libraryGrid.innerHTML = '';
+    if (!games.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-library';
+      empty.textContent = 'No games yet. Upload a file, folder, or .zip above to start playing!';
+      libraryGrid.appendChild(empty);
+      return;
+    }
     games.forEach(g => {
       const fileCount = Object.keys(g.files).length;
       const card = document.createElement('div');
@@ -1153,8 +870,6 @@ init();`
     activeGameId = id;
     const g = getActiveGame();
     if (!g) return;
-    const isTemp = !!(tempGame && tempGame.id === id);
-    document.getElementById('btnSaveTempGame').classList.toggle('hidden', !isTemp);
     libraryView.classList.add('hidden');
     studioView.classList.remove('hidden');
     setPlayMode(playMode);
@@ -1338,9 +1053,44 @@ init();`
   }
 
   function isIgnoredFilePath(path) {
-    if (!path || path.startsWith('__MACOSX/') || path.includes('/__MACOSX/')) return true;
-    const base = path.split('/').pop();
+    if (!path) return true;
+    const norm = path.replace(/\\/g, '/');
+    if (norm.startsWith('__MACOSX/') || norm.includes('/__MACOSX/')) return true;
+    if (norm.startsWith('.git/') || norm.includes('/.git/')) return true;
+    if (norm.startsWith('node_modules/') || norm.includes('/node_modules/')) return true;
+    const base = norm.split('/').pop();
     return base === '.DS_Store' || base === 'Thumbs.db';
+  }
+
+  async function walkDirectoryHandle(dirHandle, prefix, out) {
+    for await (const [name, handle] of dirHandle.entries()) {
+      const path = (prefix + name).replace(/^\/+/, '');
+      if (handle.kind === 'directory') {
+        if (name === '.git' || name === 'node_modules' || name === '__MACOSX') continue;
+        await walkDirectoryHandle(handle, path + '/', out);
+      } else if (handle.kind === 'file') {
+        if (isIgnoredFilePath(path)) continue;
+        const file = await handle.getFile();
+        out.push({ path, file });
+      }
+    }
+  }
+
+  function triggerFolderPicker(fallbackInput, onFiles) {
+    if (typeof window.showDirectoryPicker === 'function' && window.isSecureContext && window.self === window.top && location.protocol !== 'file:') {
+      window.showDirectoryPicker({ mode: 'read' }).then(async dirHandle => {
+        showToast(`Loading folder "${dirHandle.name}"...`);
+        const entries = [];
+        await walkDirectoryHandle(dirHandle, dirHandle.name + '/', entries);
+        if (!entries.length) return showToast('Selected folder has no usable files');
+        await onFiles(entries);
+      }).catch(err => {
+        if (err && err.name === 'AbortError') return;
+        fallbackInput.click();
+      });
+    } else {
+      fallbackInput.click();
+    }
   }
 
   // Recursively extract files + folders from a drag-and-drop DataTransfer
@@ -1376,14 +1126,16 @@ init();`
     return results;
   }
 
-  // Play ANY uploaded or dropped input immediately (single .zip, .html, .json, multiple files, or a whole folder)
+  // Play & save ANY uploaded or dropped input immediately (single .zip, .html, .json, multiple files, or a whole folder)
   async function playUploadedInput(items) {
-    // items: array of { path, file } or FileList
     const list = Array.isArray(items)
       ? items
-      : Array.from(items || []).map(f => ({ path: (f.webkitRelativePath || f.name).replace(/^\/+/, ''), file: f }));
-    const usable = list.filter(it => !isIgnoredFilePath(it.path));
-    if (!usable.length) return;
+      : Array.from(items || []).map(f => ({ path: (f.webkitRelativePath || f.name).replace(/\\/g, '/').replace(/^\/+/, ''), file: f }));
+    const usable = list.filter(it => it && it.file && !isIgnoredFilePath(it.path));
+    if (!usable.length) {
+      showToast('No usable files found');
+      return;
+    }
 
     try {
       // Single .zip file
@@ -1391,7 +1143,7 @@ init();`
         const f = usable[0].file;
         const files = await unpackZipToFiles(f);
         const title = f.name.replace(/\.zip$/i, '') || 'ZIP Game';
-        launchTempGame(title, `Playing ${f.name}`, files);
+        await launchAndSaveGame(title, `Imported from ${f.name}`, files);
         return;
       }
 
@@ -1400,7 +1152,7 @@ init();`
         const f = usable[0].file;
         const data = JSON.parse(await f.text());
         if (data && data.files && typeof data.files === 'object') {
-          launchTempGame(data.title || f.name.replace(/\.json$/i, ''), data.description || `Playing ${f.name}`, data.files);
+          await launchAndSaveGame(data.title || f.name.replace(/\.json$/i, ''), data.description || `Imported from ${f.name}`, data.files);
           return;
         }
       }
@@ -1408,34 +1160,37 @@ init();`
       // Folder or one/multiple loose files (.html, .js, .css, images, audio, nested .zip, etc.)
       let files = {};
       for (const { path, file } of usable) {
+        const cleanPath = path.replace(/\\/g, '/').replace(/^\/+/, '');
         if (file.name.toLowerCase().endsWith('.zip')) {
           Object.assign(files, await unpackZipToFiles(file));
         } else {
-          files[path] = await readFileAuto(file);
+          files[cleanPath] = await readFileAuto(file);
         }
       }
       files = stripCommonRoot(files);
 
-      // Infer a nice title from folder name or first file name
-      const firstPath = usable[0].path;
+      const firstPath = usable[0].path.replace(/\\/g, '/');
       const folderGuess = firstPath.includes('/') ? firstPath.split('/')[0] : usable[0].file.name.replace(/\.[^.]+$/, '');
       const title = folderGuess || 'Uploaded Game';
-      launchTempGame(title, `Playing ${Object.keys(files).length} file(s)`, files);
+      await launchAndSaveGame(title, `${Object.keys(files).length} file(s)`, files);
     } catch (err) {
       showToast('Could not open game: ' + err.message);
     }
   }
 
-  function launchTempGame(title, description, files) {
-    tempGame = {
-      id: 'tmp_' + uid(),
+  async function launchAndSaveGame(title, description, files) {
+    const newGame = {
+      id: uid(),
       title,
       description,
       updatedAt: Date.now(),
       files
     };
-    openGame(tempGame.id, true);
-    showToast(`Playing "${title}"`);
+    games.unshift(newGame);
+    await saveGames();
+    renderLibrary();
+    openGame(newGame.id, true);
+    showToast(`Saved & playing "${title}"`);
   }
 
   async function importZipAsNewGame(file) {
@@ -1555,7 +1310,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     document.getElementById('saveStatus').textContent = 'Unsaved...';
     clearTimeout(autoRunTimer);
     autoRunTimer = setTimeout(() => {
-      if (!tempGame || tempGame.id !== g.id) saveGames();
+      saveGames();
       document.getElementById('saveStatus').textContent = 'Saved';
       if (document.getElementById('chkAutoRun').checked) runActiveGame();
     }, 600);
@@ -1579,24 +1334,18 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   });
 
   // Studio header
-  document.getElementById('btnBackLib').onclick = () => {
+  document.getElementById('btnBackLib').onclick = async () => {
+    clearTimeout(autoRunTimer);
+    const g = getActiveGame();
+    if (g) {
+      g.title = gameTitleInput.value.trim() || g.title;
+      await saveGames();
+    }
     revokeBlobs();
     gameFrame.srcdoc = '';
-    tempGame = null;
-    document.getElementById('btnSaveTempGame').classList.add('hidden');
     studioView.classList.add('hidden');
     libraryView.classList.remove('hidden');
     renderLibrary();
-  };
-  document.getElementById('btnSaveTempGame').onclick = () => {
-    if (!tempGame) return;
-    const saved = { ...tempGame, id: uid(), updatedAt: Date.now() };
-    games.unshift(saved);
-    tempGame = null;
-    activeGameId = saved.id;
-    document.getElementById('btnSaveTempGame').classList.add('hidden');
-    saveGames();
-    showToast(`Saved "${saved.title}" to Library`);
   };
   document.getElementById('btnRestartPlay').onclick = runActiveGame;
   document.getElementById('btnFullscreen').onclick = () => {
@@ -1609,7 +1358,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     if (!g) return;
     g.title = gameTitleInput.value.trim() || 'Untitled Game';
     g.updatedAt = Date.now();
-    if (!tempGame || tempGame.id !== g.id) saveGames();
+    saveGames();
   });
   document.getElementById('btnRun').onclick = runActiveGame;
   document.getElementById('btnPlayMode').onclick = () => {
@@ -1669,7 +1418,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     const addedKeys = Object.keys(added);
     if (addedKeys.length) activeFile = findEntryHtml(added) || addedKeys[0];
     g.updatedAt = Date.now();
-    if (!tempGame || tempGame.id !== g.id) saveGames();
+    saveGames();
     renderFileList();
     loadActiveFileIntoEditor();
     if (document.getElementById('chkAutoRun').checked) runActiveGame();
@@ -1687,9 +1436,11 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   }
 
   const inputUploadFolder = document.getElementById('inputUploadFolder');
-  document.getElementById('btnUploadFolder').onclick = () => inputUploadFolder.click();
+  document.getElementById('btnUploadFolder').onclick = () => {
+    triggerFolderPicker(inputUploadFolder, addUploadedFileList);
+  };
   inputUploadFolder.onchange = async () => {
-    await addUploadedFileList(inputUploadFolder.files);
+    if (inputUploadFolder.files.length) await addUploadedFileList(inputUploadFolder.files);
     inputUploadFolder.value = '';
   };
 
@@ -1720,7 +1471,9 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   };
 
   const inputQuickFolder = document.getElementById('inputQuickFolder');
-  document.getElementById('btnQuickPlayFolder').onclick = () => inputQuickFolder.click();
+  document.getElementById('btnQuickPlayFolder').onclick = () => {
+    triggerFolderPicker(inputQuickFolder, playUploadedInput);
+  };
   inputQuickFolder.onchange = async () => {
     if (inputQuickFolder.files.length) await playUploadedInput(inputQuickFolder.files);
     inputQuickFolder.value = '';
@@ -1802,7 +1555,6 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
 
   // Boot
   loadGames();
-  renderLibrary();
 })();
 </script>
 </body>
