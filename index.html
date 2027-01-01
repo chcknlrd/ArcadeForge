@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>ArcadeForge — Play, Share &amp; Create Web Games</title>
+<title>GameStream — Play, Share &amp; Create Web Games</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2338bdf8'/%3E%3Cstop offset='50%25' stop-color='%236366f1'/%3E%3Cstop offset='100%25' stop-color='%23ec4899'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%230b0f17'/%3E%3Cpolygon points='32,6 56,19 56,45 32,58 8,45 8,19' fill='url(%23g)'/%3E%3Cpath d='M22 38l4-14h12l4 14-6-3-4 4-4-4z' fill='%230b0f17'/%3E%3Ccircle cx='28' cy='29' r='2.4' fill='%2338bdf8'/%3E%3Ccircle cx='36' cy='29' r='2.4' fill='%23f472b6'/%3E%3C/svg%3E" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -746,7 +746,7 @@
         </svg>
       </div>
       <div>
-        <h1>Arcade<span class="brand-forge">Forge</span></h1>
+        <h1>Game<span class="brand-forge">Stream</span></h1>
         <p>Play, Share &amp; Create Web Games</p>
       </div>
     </div>
@@ -1928,7 +1928,7 @@
         return;
       }
 
-      // Single .json ArcadeForge project file
+      // Single .json GameStream project file
       if (usable.length === 1 && usable[0].file.name.toLowerCase().endsWith('.json')) {
         const f = usable[0].file;
         const data = JSON.parse(await f.text());
@@ -2164,7 +2164,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     const g = getActiveGame();
     if (!g) return;
     const slug = g.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'game';
-    downloadBlob(new Blob([JSON.stringify(g, null, 2)], { type: 'application/json' }), `${slug}.arcadeforge.json`);
+    downloadBlob(new Blob([JSON.stringify(g, null, 2)], { type: 'application/json' }), `${slug}.gamestream.json`);
   };
 
   // File Explorer buttons
@@ -2495,7 +2495,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     currentProfile = {
       uid: 'u_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36),
       username,
-      bio: 'Welcome to my ArcadeForge channel!',
+      bio: 'Welcome to my GameStream channel!',
       avatarColor: pickAvatarColor(username),
       avatarImage: '',
       bannerImage: '',
