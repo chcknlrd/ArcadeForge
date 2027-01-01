@@ -261,10 +261,35 @@
   .field input:focus, .field select:focus { border-color: var(--accent); }
   .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
 
-  /* Play Mode Fullscreen */
+  /* Quick Play Dropzone */
+  .quick-play {
+    max-width: 1360px; margin: 0 auto 24px;
+    background: linear-gradient(135deg, rgba(14,165,233,0.12), rgba(99,102,241,0.12));
+    border: 2px dashed rgba(56,189,248,0.45); border-radius: 16px;
+    padding: 24px 28px; display: flex; align-items: center; justify-content: space-between;
+    gap: 20px; flex-wrap: wrap; transition: border-color .15s, background .15s;
+  }
+  .quick-play:hover, .quick-play.drag-over {
+    border-color: var(--accent);
+    background: linear-gradient(135deg, rgba(14,165,233,0.2), rgba(99,102,241,0.2));
+  }
+  .quick-play-text h2 { font-size: 18px; margin-bottom: 4px; }
+  .quick-play-text p { font-size: 13px; color: var(--text-dim); }
+  .quick-play-btns { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .btn-lg { padding: 10px 18px; font-size: 14px; border-radius: 10px; }
+
+  /* Play Mode — Hide all code, explorer, console, and dev toolbars */
   #studioView.play-mode .explorer,
-  #studioView.play-mode .editor-pane { display: none; }
+  #studioView.play-mode .editor-pane,
+  #studioView.play-mode .runner-toolbar,
+  #studioView.play-mode .console-pane,
+  #studioView.play-mode .studio-only { display: none !important; }
+  #studioView.play-mode .play-only { display: inline-flex !important; }
+  #studioView .play-only { display: none; }
+  #studioView.play-mode .studio-header { height: 44px; padding: 0 12px; }
   #studioView.play-mode .studio-main { grid-template-columns: 1fr; }
+  #studioView.play-mode .runner-stage { padding: 0; background: #000; }
+  #studioView.play-mode #gameFrame { border: none; border-radius: 0; box-shadow: none; }
 
   /* Toast */
   #toast {
@@ -286,28 +311,35 @@
       <div class="brand-logo">AF</div>
       <div>
         <h1>ArcadeForge</h1>
-        <p>Multi-File Web Game IDE, Virtual FS &amp; Runner</p>
+        <p>Upload any game file, folder, or .zip and play instantly</p>
       </div>
     </div>
     <div class="lib-actions">
       <button class="btn btn-primary" id="btnNewGame">+ New Game</button>
-      <button class="btn btn-green" id="btnLibRunZip">&#9654; Run .zip</button>
-      <button class="btn" id="btnLibImportZip">Import .zip Game</button>
-      <button class="btn" id="btnLibImportJson">Import .json</button>
-      <input type="file" id="inputLibRunZip" accept=".zip" class="hidden" />
-      <input type="file" id="inputLibZip" accept=".zip" class="hidden" />
-      <input type="file" id="inputLibJson" accept=".json" class="hidden" />
     </div>
   </header>
 
   <main class="lib-body">
+    <section class="quick-play" id="quickPlayBox">
+      <div class="quick-play-text">
+        <h2>Drop a game here to play</h2>
+        <p>Supports <strong>.html</strong>, <strong>.zip</strong>, <strong>folders</strong>, <strong>.json</strong>, or multiple game files — plays right away.</p>
+      </div>
+      <div class="quick-play-btns">
+        <button class="btn btn-green btn-lg" id="btnQuickPlayFiles">&#9654; Upload File(s) / .zip</button>
+        <button class="btn btn-primary btn-lg" id="btnQuickPlayFolder">📁 Upload Folder</button>
+        <input type="file" id="inputQuickFiles" multiple class="hidden" />
+        <input type="file" id="inputQuickFolder" webkitdirectory directory multiple class="hidden" />
+      </div>
+    </section>
+
     <div class="lib-grid" id="libraryGrid"></div>
   </main>
 
   <div class="drop-overlay hidden" id="libDropOverlay">
     <div class="drop-overlay-inner">
-      <h2>Drop .zip or .json to Import Game</h2>
-      <p>Automatically unpacks folders, scripts, JSON data, images, and audio into your library</p>
+      <h2>Drop to Play!</h2>
+      <p>Drop any .html, .zip, folder, or game files to launch immediately</p>
     </div>
   </div>
 </div>
@@ -320,14 +352,17 @@
       <input type="text" id="gameTitleInput" value="Untitled Game" title="Rename Game" />
     </div>
     <div class="studio-right">
-      <button class="btn btn-green btn-sm" id="btnRun">&#9654; Run</button>
-      <label style="display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text-dim);cursor:pointer;">
+      <button class="btn btn-primary btn-sm hidden" id="btnSaveTempGame">Save to Library</button>
+      <button class="btn btn-sm play-only" id="btnRestartPlay">&#8635; Restart</button>
+      <button class="btn btn-sm play-only" id="btnFullscreen">&#x26F6; Fullscreen</button>
+      <button class="btn btn-green btn-sm studio-only" id="btnRun">&#9654; Run</button>
+      <label class="studio-only" style="display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text-dim);cursor:pointer;">
         <input type="checkbox" id="chkAutoRun" checked /> Auto-run
       </label>
-      <button class="btn btn-sm" id="btnPlayMode">Play Mode</button>
-      <button class="btn btn-sm" id="btnExportZip">Export .zip</button>
-      <button class="btn btn-sm" id="btnExportHtml">Export .html</button>
-      <button class="btn btn-sm" id="btnExportJson">Export .json</button>
+      <button class="btn btn-green btn-sm" id="btnPlayMode">&#9654; Hide Code</button>
+      <button class="btn btn-sm studio-only" id="btnExportZip">Export .zip</button>
+      <button class="btn btn-sm studio-only" id="btnExportHtml">Export .html</button>
+      <button class="btn btn-sm studio-only" id="btnExportJson">Export .json</button>
     </div>
   </header>
 
@@ -339,14 +374,16 @@
         <div style="display:flex;gap:2px;">
           <button class="btn-icon" id="btnNewFile" title="New File">+📄</button>
           <button class="btn-icon" id="btnUploadFiles" title="Upload Files">⬆</button>
+          <button class="btn-icon" id="btnUploadFolder" title="Upload Folder">📁</button>
           <button class="btn-icon" id="btnStudioImportZip" title="Unpack .zip into Project">📦</button>
         </div>
       </div>
       <div class="file-list" id="fileList"></div>
       <div style="padding:8px 10px;font-size:11px;color:var(--text-dim);border-top:1px solid var(--border);">
-        Drop files or <strong>.zip</strong> here to unpack
+        Drop files, <strong>folders</strong>, or <strong>.zip</strong> here
       </div>
       <input type="file" id="inputUploadFiles" multiple class="hidden" />
+      <input type="file" id="inputUploadFolder" webkitdirectory directory multiple class="hidden" />
       <input type="file" id="inputStudioZip" accept=".zip" class="hidden" />
     </aside>
 
@@ -441,14 +478,21 @@
 <script>
 (() => {
   const STORAGE_KEY = 'arcadeforge_games_v1';
-  const BINARY_EXTS = new Set(['png','jpg','jpeg','gif','webp','bmp','ico','mp3','wav','ogg','m4a','woff','woff2','ttf','otf']);
+  const BINARY_EXTS = new Set([
+    'png','jpg','jpeg','gif','webp','bmp','ico','avif',
+    'mp3','wav','ogg','m4a','flac','aac','opus',
+    'mp4','webm','ogv','woff','woff2','ttf','otf','wasm','glb','bin','data','pck'
+  ]);
   const MIME_TYPES = {
     html: 'text/html', htm: 'text/html', css: 'text/css',
     js: 'application/javascript', mjs: 'application/javascript',
     json: 'application/json', svg: 'image/svg+xml', txt: 'text/plain', md: 'text/markdown',
     png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
-    webp: 'image/webp', ico: 'image/x-icon', mp3: 'audio/mpeg', wav: 'audio/wav',
-    ogg: 'audio/ogg', woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf'
+    webp: 'image/webp', bmp: 'image/bmp', ico: 'image/x-icon', avif: 'image/avif',
+    mp3: 'audio/mpeg', wav: 'audio/wav', ogg: 'audio/ogg', m4a: 'audio/mp4',
+    mp4: 'video/mp4', webm: 'video/webm',
+    woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', otf: 'font/otf',
+    wasm: 'application/wasm', glb: 'model/gltf-binary'
   };
 
   function getExt(path) {
@@ -818,7 +862,7 @@ init();`
 
   /* ==================== STATE & STORAGE ==================== */
   let games = [];
-  let tempZipGame = null;
+  let tempGame = null;
   let activeGameId = null;
   let activeFile = null;
   let activeBlobUrls = [];
@@ -847,7 +891,7 @@ init();`
   }
 
   function getActiveGame() {
-    if (tempZipGame && tempZipGame.id === activeGameId) return tempZipGame;
+    if (tempGame && tempGame.id === activeGameId) return tempGame;
     return games.find(g => g.id === activeGameId) || null;
   }
 
@@ -878,6 +922,16 @@ init();`
   function revokeBlobs() {
     activeBlobUrls.forEach(u => URL.revokeObjectURL(u));
     activeBlobUrls = [];
+  }
+
+  function findEntryHtml(files) {
+    const paths = Object.keys(files);
+    if (files['index.html'] !== undefined) return 'index.html';
+    if (files['index.htm'] !== undefined) return 'index.htm';
+    const idx = paths.filter(p => /(^|\/)index\.html?$/i.test(p)).sort((a, b) => a.length - b.length);
+    if (idx.length) return idx[0];
+    const anyHtml = paths.filter(p => /\.html?$/i.test(p)).sort((a, b) => a.length - b.length);
+    return anyHtml[0] || null;
   }
 
   function buildRuntimeDocument(files) {
@@ -923,11 +977,29 @@ init();`
     }
     Object.assign(blobMap, tempMap);
 
-    let html = files['index.html'] || '<!DOCTYPE html><html><body><h3 style="color:#fff;font-family:sans-serif;padding:20px;">No index.html found in project.</h3></body></html>';
+    // Rewrite relative url(...) in CSS files
+    for (const p of Object.keys(files)) {
+      if (getExt(p) !== 'css') continue;
+      const rewrittenCss = String(files[p]).replace(/url\(\s*(['"]?)([^)'"]+)\1\s*\)/gi, (full, q, rel) => {
+        const trimmed = rel.trim();
+        if (/^(https?:|data:|blob:|#)/i.test(trimmed)) return full;
+        const resolved = resolvePath(p, trimmed);
+        return resolved && blobMap[resolved] ? `url("${blobMap[resolved]}")` : full;
+      });
+      const url = URL.createObjectURL(new Blob([rewrittenCss], { type: 'text/css' }));
+      blobMap[p] = url;
+      activeBlobUrls.push(url);
+    }
 
-    // Rewrite relative src/href in index.html
+    const entryPath = findEntryHtml(files);
+    const baseFile = entryPath || 'index.html';
+    let html = entryPath && files[entryPath] !== undefined
+      ? files[entryPath]
+      : '<!DOCTYPE html><html><body style="background:#0b0f17;color:#fff;font-family:sans-serif;padding:24px;"><h3>No HTML file found.</h3><p style="color:#8b9bb4;">Upload an .html file, a folder containing index.html, or a .zip game.</p></body></html>';
+
+    // Rewrite relative src/href in entry HTML
     html = html.replace(/(<(?:script|link|img|audio|video|source)\b[^>]*?\b(?:src|href)\s*=\s*)(['"])([^'"]+)\2/gi, (full, pre, q, rel) => {
-      const resolved = resolvePath('index.html', rel);
+      const resolved = resolvePath(baseFile, rel);
       if (resolved && blobMap[resolved]) return `${pre}${q}${blobMap[resolved]}${q}`;
       return full;
     });
@@ -1069,17 +1141,26 @@ init();`
     return String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
   }
 
+  function setPlayMode(on) {
+    studioView.classList.toggle('play-mode', on);
+    const btn = document.getElementById('btnPlayMode');
+    btn.innerHTML = on ? '&lt;/&gt; Show Code' : '&#9654; Hide Code';
+    btn.classList.toggle('btn-green', !on);
+    if (on) setTimeout(() => { try { gameFrame.focus(); gameFrame.contentWindow.focus(); } catch(e) {} }, 80);
+  }
+
   function openGame(id, playMode = false) {
     activeGameId = id;
     const g = getActiveGame();
     if (!g) return;
+    const isTemp = !!(tempGame && tempGame.id === id);
+    document.getElementById('btnSaveTempGame').classList.toggle('hidden', !isTemp);
     libraryView.classList.add('hidden');
     studioView.classList.remove('hidden');
-    studioView.classList.toggle('play-mode', playMode);
-    document.getElementById('btnPlayMode').textContent = playMode ? 'Exit Play Mode' : 'Play Mode';
+    setPlayMode(playMode);
     gameTitleInput.value = g.title;
     const paths = Object.keys(g.files).sort();
-    activeFile = g.files['index.html'] !== undefined ? 'index.html' : (paths[0] || null);
+    activeFile = findEntryHtml(g.files) || paths[0] || null;
     renderFileList();
     loadActiveFileIntoEditor();
     runActiveGame();
@@ -1199,6 +1280,9 @@ init();`
     appendConsole('sys', `Running "${g.title}" (${Object.keys(g.files).length} files)...`);
     const doc = buildRuntimeDocument(g.files);
     gameFrame.srcdoc = doc;
+    if (studioView.classList.contains('play-mode')) {
+      setTimeout(() => { try { gameFrame.focus(); gameFrame.contentWindow.focus(); } catch(e) {} }, 100);
+    }
   }
 
   /* ==================== ZIP IMPORT & EXPORT ==================== */
@@ -1237,22 +1321,121 @@ init();`
     return files;
   }
 
-  async function runZipFile(file) {
-    try {
-      const files = await unpackZipToFiles(file);
-      const title = file.name.replace(/\.zip$/i, '') || 'ZIP Game';
-      tempZipGame = {
-        id: uid(),
-        title,
-        description: `Running ${file.name}`,
-        updatedAt: Date.now(),
-        files
-      };
-      openGame(tempZipGame.id, true);
-      showToast(`Running "${title}" (${Object.keys(files).length} files)`);
-    } catch (err) {
-      showToast('Failed to run .zip: ' + err.message);
+  function stripCommonRoot(fileMap) {
+    const paths = Object.keys(fileMap);
+    if (!paths.length) return fileMap;
+    const firstSeg = paths[0].split('/')[0];
+    if (firstSeg && paths.every(p => p.includes('/') && p.split('/')[0] === firstSeg)) {
+      const pref = firstSeg + '/';
+      const stripped = {};
+      for (const [k, v] of Object.entries(fileMap)) {
+        const nk = k.slice(pref.length);
+        if (nk) stripped[nk] = v;
+      }
+      return stripped;
     }
+    return fileMap;
+  }
+
+  function isIgnoredFilePath(path) {
+    if (!path || path.startsWith('__MACOSX/') || path.includes('/__MACOSX/')) return true;
+    const base = path.split('/').pop();
+    return base === '.DS_Store' || base === 'Thumbs.db';
+  }
+
+  // Recursively extract files + folders from a drag-and-drop DataTransfer
+  async function extractDroppedFiles(dataTransfer) {
+    const items = dataTransfer.items ? Array.from(dataTransfer.items) : [];
+    const results = []; // [{ path, file }]
+
+    async function walkEntry(entry, prefix) {
+      if (!entry) return;
+      if (entry.isFile) {
+        const file = await new Promise((res, rej) => entry.file(res, rej));
+        results.push({ path: (prefix + entry.name).replace(/^\/+/, ''), file });
+      } else if (entry.isDirectory) {
+        const reader = entry.createReader();
+        const readAll = async () => {
+          const batch = await new Promise((res, rej) => reader.readEntries(res, rej));
+          if (!batch.length) return;
+          for (const child of batch) await walkEntry(child, prefix + entry.name + '/');
+          await readAll();
+        };
+        await readAll();
+      }
+    }
+
+    const entries = items.map(it => it.webkitGetAsEntry ? it.webkitGetAsEntry() : null).filter(Boolean);
+    if (entries.length) {
+      for (const ent of entries) await walkEntry(ent, '');
+      return results;
+    }
+    for (const f of Array.from(dataTransfer.files || [])) {
+      results.push({ path: (f.webkitRelativePath || f.name).replace(/^\/+/, ''), file: f });
+    }
+    return results;
+  }
+
+  // Play ANY uploaded or dropped input immediately (single .zip, .html, .json, multiple files, or a whole folder)
+  async function playUploadedInput(items) {
+    // items: array of { path, file } or FileList
+    const list = Array.isArray(items)
+      ? items
+      : Array.from(items || []).map(f => ({ path: (f.webkitRelativePath || f.name).replace(/^\/+/, ''), file: f }));
+    const usable = list.filter(it => !isIgnoredFilePath(it.path));
+    if (!usable.length) return;
+
+    try {
+      // Single .zip file
+      if (usable.length === 1 && usable[0].file.name.toLowerCase().endsWith('.zip')) {
+        const f = usable[0].file;
+        const files = await unpackZipToFiles(f);
+        const title = f.name.replace(/\.zip$/i, '') || 'ZIP Game';
+        launchTempGame(title, `Playing ${f.name}`, files);
+        return;
+      }
+
+      // Single .json ArcadeForge project file
+      if (usable.length === 1 && usable[0].file.name.toLowerCase().endsWith('.json')) {
+        const f = usable[0].file;
+        const data = JSON.parse(await f.text());
+        if (data && data.files && typeof data.files === 'object') {
+          launchTempGame(data.title || f.name.replace(/\.json$/i, ''), data.description || `Playing ${f.name}`, data.files);
+          return;
+        }
+      }
+
+      // Folder or one/multiple loose files (.html, .js, .css, images, audio, nested .zip, etc.)
+      let files = {};
+      for (const { path, file } of usable) {
+        if (file.name.toLowerCase().endsWith('.zip')) {
+          Object.assign(files, await unpackZipToFiles(file));
+        } else {
+          files[path] = await readFileAuto(file);
+        }
+      }
+      files = stripCommonRoot(files);
+
+      // Infer a nice title from folder name or first file name
+      const firstPath = usable[0].path;
+      const folderGuess = firstPath.includes('/') ? firstPath.split('/')[0] : usable[0].file.name.replace(/\.[^.]+$/, '');
+      const title = folderGuess || 'Uploaded Game';
+      launchTempGame(title, `Playing ${Object.keys(files).length} file(s)`, files);
+    } catch (err) {
+      showToast('Could not open game: ' + err.message);
+    }
+  }
+
+  function launchTempGame(title, description, files) {
+    tempGame = {
+      id: 'tmp_' + uid(),
+      title,
+      description,
+      updatedAt: Date.now(),
+      files
+    };
+    openGame(tempGame.id, true);
+    showToast(`Playing "${title}"`);
   }
 
   async function importZipAsNewGame(file) {
@@ -1372,7 +1555,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     document.getElementById('saveStatus').textContent = 'Unsaved...';
     clearTimeout(autoRunTimer);
     autoRunTimer = setTimeout(() => {
-      saveGames();
+      if (!tempGame || tempGame.id !== g.id) saveGames();
       document.getElementById('saveStatus').textContent = 'Saved';
       if (document.getElementById('chkAutoRun').checked) runActiveGame();
     }, 600);
@@ -1399,22 +1582,38 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   document.getElementById('btnBackLib').onclick = () => {
     revokeBlobs();
     gameFrame.srcdoc = '';
-    tempZipGame = null;
+    tempGame = null;
+    document.getElementById('btnSaveTempGame').classList.add('hidden');
     studioView.classList.add('hidden');
     libraryView.classList.remove('hidden');
     renderLibrary();
+  };
+  document.getElementById('btnSaveTempGame').onclick = () => {
+    if (!tempGame) return;
+    const saved = { ...tempGame, id: uid(), updatedAt: Date.now() };
+    games.unshift(saved);
+    tempGame = null;
+    activeGameId = saved.id;
+    document.getElementById('btnSaveTempGame').classList.add('hidden');
+    saveGames();
+    showToast(`Saved "${saved.title}" to Library`);
+  };
+  document.getElementById('btnRestartPlay').onclick = runActiveGame;
+  document.getElementById('btnFullscreen').onclick = () => {
+    const target = document.querySelector('.runner-stage');
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else if (target.requestFullscreen) target.requestFullscreen().catch(() => {});
   };
   gameTitleInput.addEventListener('change', () => {
     const g = getActiveGame();
     if (!g) return;
     g.title = gameTitleInput.value.trim() || 'Untitled Game';
     g.updatedAt = Date.now();
-    saveGames();
+    if (!tempGame || tempGame.id !== g.id) saveGames();
   });
   document.getElementById('btnRun').onclick = runActiveGame;
   document.getElementById('btnPlayMode').onclick = () => {
-    const on = studioView.classList.toggle('play-mode');
-    document.getElementById('btnPlayMode').textContent = on ? 'Exit Play Mode' : 'Play Mode';
+    setPlayMode(!studioView.classList.contains('play-mode'));
   };
   document.getElementById('btnExportZip').onclick = () => exportGameZip(getActiveGame());
   document.getElementById('btnExportHtml').onclick = () => exportStandaloneHtml(getActiveGame());
@@ -1449,25 +1648,32 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     inputUploadFiles.value = '';
   };
 
-  async function addUploadedFileList(fileList) {
+  async function addUploadedFileList(fileListOrEntries) {
     const g = getActiveGame();
-    if (!g || !fileList.length) return;
-    for (const f of fileList) {
-      if (f.name.toLowerCase().endsWith('.zip')) {
-        await importZipIntoActiveGame(f);
+    const list = Array.isArray(fileListOrEntries)
+      ? fileListOrEntries
+      : Array.from(fileListOrEntries || []).map(f => ({ path: (f.webkitRelativePath || f.name).replace(/^\/+/, ''), file: f }));
+    const usable = list.filter(it => !isIgnoredFilePath(it.path));
+    if (!g || !usable.length) return;
+
+    let added = {};
+    for (const { path, file } of usable) {
+      if (file.name.toLowerCase().endsWith('.zip')) {
+        Object.assign(added, await unpackZipToFiles(file));
         continue;
       }
-      const path = (f.webkitRelativePath || f.name).replace(/^\/+/, '');
-      const content = await readFileAuto(f);
-      g.files[path] = content;
-      activeFile = path;
+      added[path] = await readFileAuto(file);
     }
+    if (usable.length > 1) added = stripCommonRoot(added);
+    Object.assign(g.files, added);
+    const addedKeys = Object.keys(added);
+    if (addedKeys.length) activeFile = findEntryHtml(added) || addedKeys[0];
     g.updatedAt = Date.now();
-    saveGames();
+    if (!tempGame || tempGame.id !== g.id) saveGames();
     renderFileList();
     loadActiveFileIntoEditor();
     if (document.getElementById('chkAutoRun').checked) runActiveGame();
-    showToast('Files added to project');
+    showToast(`Added ${addedKeys.length} file(s) to project`);
   }
 
   function readFileAuto(file) {
@@ -1480,6 +1686,13 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     });
   }
 
+  const inputUploadFolder = document.getElementById('inputUploadFolder');
+  document.getElementById('btnUploadFolder').onclick = () => inputUploadFolder.click();
+  inputUploadFolder.onchange = async () => {
+    await addUploadedFileList(inputUploadFolder.files);
+    inputUploadFolder.value = '';
+  };
+
   const inputStudioZip = document.getElementById('inputStudioZip');
   document.getElementById('btnStudioImportZip').onclick = () => inputStudioZip.click();
   inputStudioZip.onchange = async () => {
@@ -1487,53 +1700,31 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     inputStudioZip.value = '';
   };
 
-  // Drag & drop on Studio File Explorer
+  // Drag & drop files, folders, or .zip on Studio File Explorer
   const fileExplorer = document.getElementById('fileExplorer');
   fileExplorer.addEventListener('dragover', e => { e.preventDefault(); fileExplorer.classList.add('drag-over'); });
   fileExplorer.addEventListener('dragleave', () => fileExplorer.classList.remove('drag-over'));
   fileExplorer.addEventListener('drop', async e => {
     e.preventDefault();
     fileExplorer.classList.remove('drag-over');
-    if (e.dataTransfer.files.length) await addUploadedFileList(e.dataTransfer.files);
+    const dropped = await extractDroppedFiles(e.dataTransfer);
+    if (dropped.length) await addUploadedFileList(dropped);
   });
 
-  // Library import & drag-and-drop
-  const inputLibRunZip = document.getElementById('inputLibRunZip');
-  document.getElementById('btnLibRunZip').onclick = () => inputLibRunZip.click();
-  inputLibRunZip.onchange = async () => {
-    if (inputLibRunZip.files[0]) await runZipFile(inputLibRunZip.files[0]);
-    inputLibRunZip.value = '';
+  // Library Quick Play (files, folders, .zip, .json) & drag-and-drop
+  const inputQuickFiles = document.getElementById('inputQuickFiles');
+  document.getElementById('btnQuickPlayFiles').onclick = () => inputQuickFiles.click();
+  inputQuickFiles.onchange = async () => {
+    if (inputQuickFiles.files.length) await playUploadedInput(inputQuickFiles.files);
+    inputQuickFiles.value = '';
   };
 
-  const inputLibZip = document.getElementById('inputLibZip');
-  document.getElementById('btnLibImportZip').onclick = () => inputLibZip.click();
-  inputLibZip.onchange = async () => {
-    if (inputLibZip.files[0]) await importZipAsNewGame(inputLibZip.files[0]);
-    inputLibZip.value = '';
+  const inputQuickFolder = document.getElementById('inputQuickFolder');
+  document.getElementById('btnQuickPlayFolder').onclick = () => inputQuickFolder.click();
+  inputQuickFolder.onchange = async () => {
+    if (inputQuickFolder.files.length) await playUploadedInput(inputQuickFolder.files);
+    inputQuickFolder.value = '';
   };
-
-  const inputLibJson = document.getElementById('inputLibJson');
-  document.getElementById('btnLibImportJson').onclick = () => inputLibJson.click();
-  inputLibJson.onchange = async () => {
-    const f = inputLibJson.files[0];
-    if (f) await importJsonGame(f);
-    inputLibJson.value = '';
-  };
-
-  async function importJsonGame(file) {
-    try {
-      const data = JSON.parse(await file.text());
-      if (!data.files || typeof data.files !== 'object') throw new Error('Invalid project JSON');
-      data.id = uid();
-      data.updatedAt = Date.now();
-      games.unshift(data);
-      saveGames();
-      renderLibrary();
-      showToast(`Imported "${data.title || 'Game'}"`);
-    } catch (e) {
-      showToast('JSON import failed: ' + e.message);
-    }
-  }
 
   let libDragDepth = 0;
   const libDropOverlay = document.getElementById('libDropOverlay');
@@ -1542,10 +1733,8 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   libraryView.addEventListener('dragleave', () => { libDragDepth = Math.max(0, libDragDepth - 1); if (!libDragDepth) libDropOverlay.classList.add('hidden'); });
   libraryView.addEventListener('drop', async e => {
     e.preventDefault(); libDragDepth = 0; libDropOverlay.classList.add('hidden');
-    for (const f of e.dataTransfer.files) {
-      if (f.name.toLowerCase().endsWith('.zip')) await importZipAsNewGame(f);
-      else if (f.name.toLowerCase().endsWith('.json')) await importJsonGame(f);
-    }
+    const dropped = await extractDroppedFiles(e.dataTransfer);
+    if (dropped.length) await playUploadedInput(dropped);
   });
 
   // Viewport & Gamepad & Console
