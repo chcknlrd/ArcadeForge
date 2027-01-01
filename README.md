@@ -1,34 +1,19 @@
 # ArcadeForge
 
-**ArcadeForge** is a zero-build, single-file, in-browser **Multi-File Web Game IDE & Runner**. Drop in multi-file HTML5/JS games, edit scripts and JSON data live, preview image/audio assets, and run everything inside a sandboxed virtual file system—no local dev server required.
+**ArcadeForge** is a zero-build, single-file, in-browser **Web Game Platform & Studio**—like YouTube for HTML5 games, powered by Firebase Auth & Cloud Firestore.
 
 ## Features
 
-- **Multi-File Runtime Engine**: Converts project files into Blob URLs on the fly, rewrites relative ES Module `import`/`export` statements, and intercepts `fetch()`, `XMLHttpRequest`, `Image`, and `Audio` paths.
-- **Multi-Game Library**: Store, clone, rename, and organize multiple games locally in `localStorage`.
-- **ZIP Import & itch.io-Ready Export**:
-  - Drag and drop `.zip` archives directly onto the Library to import a new game, or onto the Studio File Explorer to unpack into an active project.
-  - Automatically strips single wrapping root folders and ignores `__MACOSX/` and `.DS_Store`.
-  - Export clean `.zip` bundles ready for upload to itch.io, or export a single standalone `.html` build.
-- **Studio Workspace**:
-  - Drag-and-drop File Explorer with multi-file upload and inline binary asset previews (images & audio).
-  - Line-numbered code editor with `Ctrl+S` save & auto-run.
-  - Viewport presets (`Fit`, `16:9`, `4:3`, `Mobile`), live FPS counter, toggleable On-Screen Gamepad, and collapsible Debug Console.
-- **Pre-Loaded Demo Games**: Includes **Neon Invaders** (6-file ES module arcade shooter with Web Audio SFX) and **Cyber Maze** (multi-file maze loading `data/levels.json` via `fetch()`).
+- **Community Feed (Explore)**: Browse, search, and play published games sorted by Newest, Most Played, Most Liked, or Subscriptions, with category filters.
+- **Accounts & Creator Channels**: Sign up with Email/Password to get your own channel with an editable bio, subscriber count, total plays, and published game showcase.
+- **Watch & Play Page**: Clean game player with Restart, Fullscreen, Like/Dislike voting, Subscribe button, Shareable `?play=` links, Comments, and optional **Open in Studio (Remix)**.
+- **Post Games to Community**: Publish directly from your local Library or upload a `.zip`, folder, `.html`, or multi-file game with a custom thumbnail and category.
+- **My Library & Studio**: Upload and play `.zip`, `.html`, folders, or multi-file games locally (stored in IndexedDB), rename games, hide code for clean play, or edit and export `.zip` / standalone `.html`.
 
 ## Quick Start
 
-1. Open `index.html` directly in any modern browser, **or**
-2. Deploy instantly to **GitHub Pages**:
-   - Push this repository to GitHub.
-   - Go to **Settings -> Pages**.
-   - Under **Source**, select your main branch and `/ (root)`.
-   - Save and visit your live ArcadeForge URL!
-
-## Tech Stack
-
-- Pure HTML5, CSS3, and Vanilla JavaScript (zero build step)
-- [JSZip](https://stuk.github.io/jszip/) (loaded via CDN for `.zip` import/export)
+1. Open `index.html` in a modern browser or host on **GitHub Pages** / **Firebase Hosting**.
+2. Connected to Firebase project `arcadeforge-1f2c7` (Email/Password Auth + Cloud Firestore).
 
 ## License
 

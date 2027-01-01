@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>ArcadeForge — Multi-File Web Game IDE &amp; Runner</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <style>
   :root {
     --bg: #0b0f17;
@@ -307,46 +310,323 @@
     transition: opacity .2s, transform .2s; transform: translateY(8px);
   }
   #toast.show { opacity: 1; transform: translateY(0); }
+
+  /* ==================== COMMUNITY / YOUTUBE-FOR-GAMES UI ==================== */
+  .nav-tabs { display: flex; align-items: center; gap: 4px; background: var(--bg); padding: 4px; border-radius: 10px; border: 1px solid var(--border); }
+  .nav-tab { padding: 6px 14px; border-radius: 7px; font-size: 13px; font-weight: 600; color: var(--text-dim); transition: background .15s, color .15s; }
+  .nav-tab:hover { color: var(--text); }
+  .nav-tab.active { background: var(--bg-elev); color: var(--accent); }
+
+  .search-wrap { flex: 1; max-width: 380px; min-width: 180px; position: relative; }
+  .search-input {
+    width: 100%; background: var(--bg); border: 1px solid var(--border); border-radius: 999px;
+    padding: 8px 14px 8px 34px; font-size: 13px; outline: none; color: var(--text);
+  }
+  .search-input:focus { border-color: var(--accent); }
+  .search-icon { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--text-dim); font-size: 13px; pointer-events: none; }
+
+  .user-pill {
+    display: inline-flex; align-items: center; gap: 8px; padding: 4px 10px 4px 5px;
+    border-radius: 999px; background: var(--bg-elev); border: 1px solid var(--border);
+    font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .user-pill:hover { border-color: var(--accent); }
+  .avatar {
+    width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+    font-weight: 800; font-size: 12px; color: #fff; flex-shrink: 0; text-transform: uppercase;
+  }
+  .avatar-lg { width: 64px; height: 64px; font-size: 24px; }
+  .avatar-md { width: 40px; height: 40px; font-size: 16px; }
+
+  .feed-bar {
+    max-width: 1360px; margin: 0 auto 20px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .pill-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .chip {
+    padding: 6px 13px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: var(--bg-panel); border: 1px solid var(--border); color: var(--text-dim);
+    transition: all .15s;
+  }
+  .chip:hover { color: var(--text); border-color: #41557a; }
+  .chip.active { background: var(--accent); color: #05101c; border-color: var(--accent); }
+
+  /* Community Game Cards */
+  .yt-card {
+    background: var(--bg-panel); border: 1px solid var(--border); border-radius: 14px;
+    overflow: hidden; display: flex; flex-direction: column; cursor: pointer;
+    transition: transform .15s, border-color .15s, box-shadow .15s;
+  }
+  .yt-card:hover { transform: translateY(-3px); border-color: var(--accent); box-shadow: 0 12px 30px rgba(0,0,0,0.4); }
+  .yt-thumb {
+    aspect-ratio: 16 / 9; width: 100%; position: relative; overflow: hidden;
+    background: radial-gradient(circle at top right, rgba(56,189,248,0.3), transparent 60%), linear-gradient(135deg, #161f33, #0b101b);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .yt-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .yt-thumb-icon { font-size: 38px; opacity: 0.7; }
+  .yt-play-badge {
+    position: absolute; bottom: 8px; right: 8px;
+    background: rgba(5,16,28,0.85); color: #fff; font-size: 11px; font-weight: 700;
+    padding: 3px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.12);
+  }
+  .yt-cat-badge {
+    position: absolute; top: 8px; left: 8px;
+    background: rgba(56,189,248,0.2); color: var(--accent); backdrop-filter: blur(4px);
+    font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px;
+    border: 1px solid rgba(56,189,248,0.35); text-transform: uppercase;
+  }
+  .yt-info { padding: 12px 14px; display: flex; gap: 10px; align-items: flex-start; }
+  .yt-meta-col { flex: 1; min-width: 0; }
+  .yt-title { font-size: 15px; font-weight: 700; line-height: 1.3; margin-bottom: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .yt-author { font-size: 12px; color: var(--text-dim); margin-bottom: 3px; display: inline-block; }
+  .yt-author:hover { color: var(--accent); text-decoration: underline; }
+  .yt-stats { font-size: 11px; color: var(--text-dim); display: flex; gap: 10px; align-items: center; }
+
+  /* ==================== WATCH / PLAY VIEW ==================== */
+  #watchView { height: 100vh; display: flex; flex-direction: column; background: var(--bg); }
+  .watch-header {
+    height: 50px; padding: 0 16px; background: var(--bg-panel); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0;
+  }
+  .watch-scroll { flex: 1; overflow-y: auto; }
+  .watch-container { max-width: 1160px; margin: 0 auto; padding: 18px 20px 60px; }
+  .watch-stage {
+    width: 100%; height: min(68vh, 620px); min-height: 360px;
+    background: #000; border-radius: 14px; overflow: hidden; border: 1px solid var(--border);
+    position: relative; box-shadow: 0 16px 40px rgba(0,0,0,0.55);
+  }
+  .watch-stage iframe { width: 100%; height: 100%; border: 0; display: block; background: #000; }
+  .watch-loading {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; background: #070b12; color: var(--text-dim); font-size: 14px;
+  }
+  .watch-title-row { margin-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .watch-title { font-size: 22px; font-weight: 800; letter-spacing: -0.3px; }
+  .watch-submeta { font-size: 13px; color: var(--text-dim); margin-top: 4px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+
+  .watch-channel-bar {
+    margin-top: 14px; padding: 14px 16px; background: var(--bg-panel); border: 1px solid var(--border);
+    border-radius: 12px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+  }
+  .channel-left { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+  .channel-name { font-size: 15px; font-weight: 700; }
+  .channel-name:hover { color: var(--accent); }
+  .channel-subs { font-size: 12px; color: var(--text-dim); }
+  .btn-sub { background: #ef4444; color: #fff; border-color: transparent; border-radius: 999px; padding: 8px 18px; }
+  .btn-sub:hover { background: #dc2626; }
+  .btn-sub.subscribed { background: var(--bg-elev); color: var(--text); border-color: var(--border); }
+
+  .vote-group { display: inline-flex; align-items: center; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 999px; overflow: hidden; }
+  .vote-btn {
+    padding: 7px 14px; font-size: 13px; font-weight: 600; color: var(--text); display: inline-flex; align-items: center; gap: 6px;
+    transition: background .15s, color .15s;
+  }
+  .vote-btn:hover { background: var(--bg-hover); }
+  .vote-btn.active-like { background: rgba(52,211,153,0.18); color: var(--green); }
+  .vote-btn.active-dislike { background: rgba(248,113,113,0.18); color: var(--red); }
+  .vote-div { width: 1px; height: 20px; background: var(--border); }
+
+  .watch-desc {
+    margin-top: 14px; padding: 14px 16px; background: var(--bg-panel); border: 1px solid var(--border);
+    border-radius: 12px; font-size: 14px; line-height: 1.55; color: #cbd5e1; white-space: pre-wrap;
+  }
+
+  /* Comments */
+  .comments-section { margin-top: 24px; }
+  .comments-section h3 { font-size: 16px; margin-bottom: 14px; }
+  .comment-form { display: flex; gap: 10px; margin-bottom: 20px; align-items: flex-start; }
+  .comment-form textarea {
+    flex: 1; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 12px; font-size: 13px; resize: vertical; min-height: 44px; outline: none;
+  }
+  .comment-form textarea:focus { border-color: var(--accent); }
+  .comment-list { display: flex; flex-direction: column; gap: 12px; }
+  .comment-item {
+    display: flex; gap: 12px; padding: 12px 14px; background: var(--bg-panel);
+    border: 1px solid var(--border); border-radius: 12px;
+  }
+  .comment-body { flex: 1; min-width: 0; }
+  .comment-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 12px; }
+  .comment-author { font-weight: 700; color: var(--text); cursor: pointer; }
+  .comment-author:hover { color: var(--accent); }
+  .comment-time { color: var(--text-dim); }
+  .comment-text { font-size: 13px; line-height: 1.45; color: #dbe5f0; white-space: pre-wrap; word-break: break-word; }
+
+  /* Channel View */
+  .channel-hero {
+    max-width: 1360px; margin: 0 auto 24px;
+    background: linear-gradient(135deg, rgba(14,165,233,0.16), rgba(139,92,246,0.16));
+    border: 1px solid var(--border); border-radius: 16px; padding: 24px 28px;
+    display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;
+  }
+  .channel-hero-left { display: flex; align-items: center; gap: 18px; }
+  .channel-hero h2 { font-size: 22px; margin-bottom: 4px; }
+  .channel-hero-stats { font-size: 13px; color: var(--text-dim); margin-bottom: 6px; }
+  .channel-hero-bio { font-size: 13px; color: #cbd5e1; max-width: 600px; }
+
+  .modal-wide { width: 520px; max-width: 94vw; max-height: 90vh; overflow-y: auto; }
+  .auth-switch { font-size: 12px; color: var(--text-dim); text-align: center; }
+  .auth-switch a { color: var(--accent); cursor: pointer; font-weight: 600; text-decoration: none; }
+  .auth-switch a:hover { text-decoration: underline; }
+  .form-error { font-size: 12px; color: var(--red); background: rgba(248,113,113,0.1); border: 1px solid rgba(248,113,113,0.3); padding: 8px 10px; border-radius: 8px; }
+
 </style>
 </head>
 <body>
 
-<!-- ==================== LIBRARY VIEW ==================== -->
+<!-- ==================== MAIN HUB VIEW (FEED / LIBRARY / CHANNEL) ==================== -->
 <div id="libraryView">
   <header class="lib-header">
-    <div class="brand">
+    <div class="brand" id="brandHomeBtn" style="cursor:pointer;">
       <div class="brand-logo">AF</div>
       <div>
         <h1>ArcadeForge</h1>
-        <p>Upload any game file, folder, or .zip and play instantly</p>
+        <p>Play, Share &amp; Create Web Games</p>
       </div>
     </div>
+
+    <div class="search-wrap">
+      <span class="search-icon">&#128269;</span>
+      <input type="text" id="globalSearchInput" class="search-input" placeholder="Search games or creators..." />
+    </div>
+
+    <nav class="nav-tabs">
+      <button class="nav-tab active" data-tab="feed" id="tabBtnFeed">Explore</button>
+      <button class="nav-tab" data-tab="library" id="tabBtnLibrary">My Library</button>
+      <button class="nav-tab hidden" data-tab="channel" id="tabBtnChannel">Channel</button>
+    </nav>
+
     <div class="lib-actions">
-      <button class="btn btn-primary" id="btnNewGame">+ New Game</button>
+      <button class="btn btn-green" id="btnOpenPostModal">+ Post Game</button>
+      <button class="btn btn-primary" id="btnSignInOpen">Sign In</button>
+      <div class="user-pill hidden" id="userPill">
+        <div class="avatar" id="headerAvatar">?</div>
+        <span id="headerUsername">User</span>
+      </div>
+      <button class="btn btn-sm hidden" id="btnSignOut">Sign Out</button>
     </div>
   </header>
 
   <main class="lib-body">
-    <section class="quick-play" id="quickPlayBox">
-      <div class="quick-play-text">
-        <h2>Drop a game here to play</h2>
-        <p>Supports <strong>.html</strong>, <strong>.zip</strong>, <strong>folders</strong>, <strong>.json</strong>, or multiple game files — plays right away.</p>
+    <!-- TAB 1: COMMUNITY FEED -->
+    <div id="feedTab">
+      <div class="feed-bar">
+        <div class="pill-row" id="sortChips">
+          <button class="chip active" data-sort="newest">Newest</button>
+          <button class="chip" data-sort="plays">Most Played</button>
+          <button class="chip" data-sort="likes">Most Liked</button>
+          <button class="chip" data-sort="subs">Subscriptions</button>
+        </div>
+        <div class="pill-row" id="catChips">
+          <button class="chip active" data-cat="All">All</button>
+          <button class="chip" data-cat="Arcade">Arcade</button>
+          <button class="chip" data-cat="Action">Action</button>
+          <button class="chip" data-cat="Puzzle">Puzzle</button>
+          <button class="chip" data-cat="Platformer">Platformer</button>
+          <button class="chip" data-cat="RPG">RPG</button>
+          <button class="chip" data-cat="Other">Other</button>
+        </div>
       </div>
-      <div class="quick-play-btns">
-        <label class="btn btn-green btn-lg" for="inputQuickFiles" id="btnQuickPlayFiles">&#9654; Upload File(s) / .zip</label>
-        <label class="btn btn-primary btn-lg" for="inputQuickFolder" id="btnQuickPlayFolder">📁 Upload Folder</label>
-        <input type="file" id="inputQuickFiles" multiple class="sr-file-input" />
-        <input type="file" id="inputQuickFolder" webkitdirectory mozdirectory directory multiple class="sr-file-input" />
-      </div>
-    </section>
+      <div class="lib-grid" id="communityGrid"></div>
+    </div>
 
-    <div class="lib-grid" id="libraryGrid"></div>
+    <!-- TAB 2: MY LOCAL LIBRARY -->
+    <div id="myLibTab" class="hidden">
+      <section class="quick-play" id="quickPlayBox">
+        <div class="quick-play-text">
+          <h2>Drop a game here to play</h2>
+          <p>Supports <strong>.html</strong>, <strong>.zip</strong>, <strong>folders</strong>, <strong>.json</strong>, or multiple game files — plays right away.</p>
+        </div>
+        <div class="quick-play-btns">
+          <label class="btn btn-green btn-lg" for="inputQuickFiles" id="btnQuickPlayFiles">&#9654; Upload File(s) / .zip</label>
+          <label class="btn btn-primary btn-lg" for="inputQuickFolder" id="btnQuickPlayFolder">📁 Upload Folder</label>
+          <button class="btn btn-lg" id="btnNewGame">+ New Blank Game</button>
+          <input type="file" id="inputQuickFiles" multiple class="sr-file-input" />
+          <input type="file" id="inputQuickFolder" webkitdirectory mozdirectory directory multiple class="sr-file-input" />
+        </div>
+      </section>
+      <div class="lib-grid" id="libraryGrid"></div>
+    </div>
+
+    <!-- TAB 3: CREATOR CHANNEL -->
+    <div id="channelTab" class="hidden">
+      <div class="channel-hero" id="channelHero"></div>
+      <div class="lib-grid" id="channelGrid"></div>
+    </div>
   </main>
 
   <div class="drop-overlay hidden" id="libDropOverlay">
     <div class="drop-overlay-inner">
       <h2>Drop to Play!</h2>
       <p>Drop any .html, .zip, folder, or game files to launch immediately</p>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== WATCH / COMMUNITY PLAY VIEW ==================== -->
+<div id="watchView" class="hidden">
+  <header class="watch-header">
+    <div class="studio-left">
+      <button class="btn btn-sm" id="btnWatchBack">&larr; Back</button>
+      <span id="watchHeaderTitle" style="font-weight:700;font-size:15px;">Game</span>
+    </div>
+    <div class="studio-right">
+      <button class="btn btn-sm" id="btnWatchRestart">&#8635; Restart</button>
+      <button class="btn btn-sm" id="btnWatchFullscreen">&#x26F6; Fullscreen</button>
+      <button class="btn btn-sm hidden" id="btnWatchRemix">&lt;/&gt; Open in Studio</button>
+    </div>
+  </header>
+
+  <div class="watch-scroll">
+    <div class="watch-container">
+      <div class="watch-stage" id="watchStage">
+        <div class="watch-loading" id="watchLoading">Loading game...</div>
+        <iframe id="watchFrame" sandbox="allow-scripts allow-pointer-lock allow-modals"></iframe>
+      </div>
+
+      <div class="watch-title-row">
+        <div>
+          <h2 class="watch-title" id="watchTitle">Game Title</h2>
+          <div class="watch-submeta">
+            <span id="watchPlays">0 plays</span>
+            <span>&bull;</span>
+            <span id="watchDate">Just now</span>
+            <span class="card-badge" id="watchCategory">Arcade</span>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="vote-group">
+            <button class="vote-btn" id="btnLike">&#128077; <span id="likeCount">0</span></button>
+            <div class="vote-div"></div>
+            <button class="vote-btn" id="btnDislike">&#128078; <span id="dislikeCount">0</span></button>
+          </div>
+          <button class="btn btn-sm" id="btnShareGame">&#128279; Share</button>
+          <button class="btn btn-danger btn-sm hidden" id="btnDeletePublished">Delete</button>
+        </div>
+      </div>
+
+      <div class="watch-channel-bar">
+        <div class="channel-left" id="watchChannelLink">
+          <div class="avatar avatar-md" id="watchAuthorAvatar">?</div>
+          <div>
+            <div class="channel-name" id="watchAuthorName">Creator</div>
+            <div class="channel-subs" id="watchAuthorSubs">0 subscribers</div>
+          </div>
+        </div>
+        <button class="btn btn-sub" id="btnWatchSubscribe">Subscribe</button>
+      </div>
+
+      <div class="watch-desc" id="watchDesc"></div>
+
+      <section class="comments-section">
+        <h3>Comments (<span id="commentCount">0</span>)</h3>
+        <div class="comment-form">
+          <textarea id="commentInput" placeholder="Add a comment..." rows="2"></textarea>
+          <button class="btn btn-primary" id="btnPostComment">Comment</button>
+        </div>
+        <div class="comment-list" id="commentList"></div>
+      </section>
     </div>
   </div>
 </div>
@@ -475,6 +755,97 @@
     <div class="modal-actions">
       <button class="btn" id="btnCancelNewGame">Cancel</button>
       <button class="btn btn-primary" id="btnConfirmNewGame">Create Game</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== AUTH MODAL ==================== -->
+<div class="modal-backdrop hidden" id="authModal">
+  <div class="modal">
+    <h3 id="authModalTitle">Sign In to ArcadeForge</h3>
+    <div id="authError" class="form-error hidden"></div>
+    <div class="field hidden" id="authUsernameField">
+      <label>Channel Name</label>
+      <input type="text" id="authUsername" placeholder="e.g. PixelWizard" maxlength="30" />
+    </div>
+    <div class="field">
+      <label>Email</label>
+      <input type="email" id="authEmail" placeholder="you@example.com" />
+    </div>
+    <div class="field">
+      <label>Password</label>
+      <input type="password" id="authPassword" placeholder="At least 6 characters" />
+    </div>
+    <div class="modal-actions">
+      <button class="btn" id="btnCancelAuth">Cancel</button>
+      <button class="btn btn-primary" id="btnSubmitAuth">Sign In</button>
+    </div>
+    <div class="auth-switch" id="authSwitchText">
+      Don't have an account? <a id="btnToggleAuthMode">Create one</a>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== POST GAME MODAL ==================== -->
+<div class="modal-backdrop hidden" id="postGameModal">
+  <div class="modal modal-wide">
+    <h3>Post a Game to Community</h3>
+    <div id="postError" class="form-error hidden"></div>
+
+    <div class="field">
+      <label>Game Source</label>
+      <select id="postSourceSelect">
+        <option value="__upload__">Upload a .zip, .html, or game files...</option>
+      </select>
+    </div>
+
+    <div class="field" id="postUploadArea">
+      <label>Upload Game File(s) or .zip</label>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <label class="btn btn-sm" for="inputPostFiles">Choose File(s) / .zip</label>
+        <label class="btn btn-sm" for="inputPostFolder">Choose Folder</label>
+        <span id="postFilesStatus" style="font-size:12px;color:var(--text-dim);">No files selected</span>
+        <input type="file" id="inputPostFiles" multiple class="sr-file-input" />
+        <input type="file" id="inputPostFolder" webkitdirectory mozdirectory directory multiple class="sr-file-input" />
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Game Title</label>
+      <input type="text" id="postTitle" placeholder="My Awesome Game" maxlength="80" />
+    </div>
+
+    <div class="field">
+      <label>Description &amp; Controls</label>
+      <textarea id="postDesc" rows="3" placeholder="Tell players how to play (e.g. Arrow keys to move, Space to jump)..."></textarea>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      <div class="field">
+        <label>Category</label>
+        <select id="postCategory">
+          <option value="Arcade">Arcade</option>
+          <option value="Action">Action</option>
+          <option value="Puzzle">Puzzle</option>
+          <option value="Platformer">Platformer</option>
+          <option value="RPG">RPG</option>
+          <option value="Other">Other</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Thumbnail Image (Optional)</label>
+        <label class="btn btn-sm" for="inputPostThumb" style="justify-content:center;" id="lblPostThumb">Pick Image</label>
+        <input type="file" id="inputPostThumb" accept="image/*" class="sr-file-input" />
+      </div>
+    </div>
+
+    <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-dim);cursor:pointer;">
+      <input type="checkbox" id="postAllowStudio" /> Allow players to open/remix code in Studio
+    </label>
+
+    <div class="modal-actions">
+      <button class="btn" id="btnCancelPost">Cancel</button>
+      <button class="btn btn-green" id="btnConfirmPost">&#9654; Publish Game</button>
     </div>
   </div>
 </div>
@@ -825,10 +1196,10 @@
         </div>
         <div class="card-footer">
           <button class="btn btn-green btn-sm" data-act="play">&#9654; Play</button>
-          <button class="btn btn-primary btn-sm" data-act="open">Studio</button>
+          <button class="btn btn-primary btn-sm" data-act="post">Post</button>
+          <button class="btn btn-sm" data-act="open">Studio</button>
           <button class="btn btn-sm" data-act="ren">Rename</button>
           <button class="btn btn-sm" data-act="zip">ZIP</button>
-          <button class="btn btn-sm" data-act="dup">Clone</button>
           <button class="btn btn-danger btn-sm" data-act="del" style="margin-left:auto;">Del</button>
         </div>
       `;
@@ -846,16 +1217,7 @@
         showToast(`Renamed to "${clean}"`);
       };
       card.querySelector('[data-act="zip"]').onclick = () => exportGameZip(g);
-      card.querySelector('[data-act="dup"]').onclick = () => {
-        const copy = JSON.parse(JSON.stringify(g));
-        copy.id = uid();
-        copy.title = g.title + ' (Copy)';
-        copy.updatedAt = Date.now();
-        games.unshift(copy);
-        saveGames();
-        renderLibrary();
-        showToast('Game duplicated');
-      };
+      card.querySelector('[data-act="post"]').onclick = () => openPostModal(g.id);
       card.querySelector('[data-act="del"]').onclick = () => {
         if (!confirm(`Delete "${g.title}"?`)) return;
         games = games.filter(x => x.id !== g.id);
@@ -1566,8 +1928,951 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     openGame(g.id, false);
   };
 
+
+  /* ==================== FIREBASE COMMUNITY ENGINE ==================== */
+  const firebaseConfig = {
+    apiKey: "AIzaSyDKZSKGtYx0BYFd9Y7fD8l9sJ5EotXxXXY",
+    authDomain: "arcadeforge-1f2c7.firebaseapp.com",
+    projectId: "arcadeforge-1f2c7",
+    storageBucket: "arcadeforge-1f2c7.firebasestorage.app",
+    messagingSenderId: "221559419110",
+    appId: "1:221559419110:web:3c1550923cad9162a54b27",
+    measurementId: "G-X6SYWGG8RH"
+  };
+
+  let fbAuth = null;
+  let fbDb = null;
+  let currentUser = null;
+  let currentProfile = null;
+  let mySubscribedIds = new Set();
+  let communityGames = [];
+  let activeTab = 'feed';
+  let activeSort = 'newest';
+  let activeCat = 'All';
+  let searchQuery = '';
+  let activeWatchGame = null;
+  let activeWatchFiles = null;
+  let activeChannelUid = null;
+  let authMode = 'signin';
+  let pendingPostFiles = null;
+  let pendingPostThumb = '';
+
+  const AVATAR_COLORS = ['#0ea5e9','#6366f1','#8b5cf6','#ec4899','#f43f5e','#f97316','#10b981','#14b8a6'];
+  function pickAvatarColor(str) {
+    let h = 0;
+    for (let i = 0; i < (str || '').length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
+    return AVATAR_COLORS[h % AVATAR_COLORS.length];
+  }
+
+  function timeAgo(ts) {
+    const ms = typeof ts === 'number' ? ts : (ts && ts.toMillis ? ts.toMillis() : Date.now());
+    const diff = Math.max(0, Date.now() - ms);
+    const mins = Math.floor(diff / 60000);
+    if (mins < 1) return 'Just now';
+    if (mins < 60) return mins + 'm ago';
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return hrs + 'h ago';
+    const days = Math.floor(hrs / 24);
+    if (days < 30) return days + 'd ago';
+    return new Date(ms).toLocaleDateString();
+  }
+
+  function initFirebase() {
+    if (typeof firebase === 'undefined') {
+      showToast('Firebase SDK failed to load (offline mode)');
+      return;
+    }
+    try {
+      if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+      fbAuth = firebase.auth();
+      fbDb = firebase.firestore();
+      fbAuth.onAuthStateChanged(async user => {
+        currentUser = user;
+        if (user) {
+          await ensureUserProfile(user);
+          await loadMySubscriptions();
+        } else {
+          currentProfile = null;
+          mySubscribedIds = new Set();
+        }
+        updateAuthUI();
+        if (activeTab === 'feed') renderCommunityFeed();
+        if (activeWatchGame) updateWatchSubAndVoteUI();
+      });
+    } catch (e) {
+      console.error('Firebase init error:', e);
+      showToast('Firebase init error: ' + e.message);
+    }
+  }
+
+  async function ensureUserProfile(user, desiredUsername) {
+    const ref = fbDb.collection('users').doc(user.uid);
+    const snap = await ref.get();
+    if (snap.exists) {
+      currentProfile = { uid: user.uid, ...snap.data() };
+      return currentProfile;
+    }
+    const username = (desiredUsername || user.displayName || (user.email ? user.email.split('@')[0] : 'Player')).trim().slice(0, 30);
+    const profile = {
+      username,
+      bio: 'Welcome to my ArcadeForge channel!',
+      avatarColor: pickAvatarColor(username),
+      subscriberCount: 0,
+      createdAt: Date.now()
+    };
+    await ref.set(profile);
+    currentProfile = { uid: user.uid, ...profile };
+    return currentProfile;
+  }
+
+  async function loadMySubscriptions() {
+    mySubscribedIds = new Set();
+    if (!currentUser || !fbDb) return;
+    try {
+      const snap = await fbDb.collection('users').doc(currentUser.uid).collection('following').get();
+      snap.forEach(doc => mySubscribedIds.add(doc.id));
+    } catch (e) {}
+  }
+
+  function updateAuthUI() {
+    const btnIn = document.getElementById('btnSignInOpen');
+    const pill = document.getElementById('userPill');
+    const btnOut = document.getElementById('btnSignOut');
+    const tabChan = document.getElementById('tabBtnChannel');
+    if (currentUser && currentProfile) {
+      btnIn.classList.add('hidden');
+      pill.classList.remove('hidden');
+      btnOut.classList.remove('hidden');
+      tabChan.classList.remove('hidden');
+      const av = document.getElementById('headerAvatar');
+      av.textContent = (currentProfile.username || 'U')[0].toUpperCase();
+      av.style.background = currentProfile.avatarColor || '#0ea5e9';
+      document.getElementById('headerUsername').textContent = currentProfile.username;
+    } else {
+      btnIn.classList.remove('hidden');
+      pill.classList.add('hidden');
+      btnOut.classList.add('hidden');
+      if (activeTab !== 'channel') tabChan.classList.add('hidden');
+    }
+  }
+
+  /* ==================== TABS & NAVIGATION ==================== */
+  function switchTab(tab, channelUid = null) {
+    activeTab = tab;
+    document.getElementById('feedTab').classList.toggle('hidden', tab !== 'feed');
+    document.getElementById('myLibTab').classList.toggle('hidden', tab !== 'library');
+    document.getElementById('channelTab').classList.toggle('hidden', tab !== 'channel');
+    document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    if (tab === 'channel') {
+      document.getElementById('tabBtnChannel').classList.remove('hidden');
+      loadChannelPage(channelUid || (currentUser ? currentUser.uid : null));
+    } else {
+      if (!currentUser) document.getElementById('tabBtnChannel').classList.add('hidden');
+    }
+    if (tab === 'feed') loadCommunityFeed();
+    if (tab === 'library') renderLibrary();
+  }
+
+  document.getElementById('brandHomeBtn').onclick = () => switchTab('feed');
+  document.getElementById('tabBtnFeed').onclick = () => switchTab('feed');
+  document.getElementById('tabBtnLibrary').onclick = () => switchTab('library');
+  document.getElementById('tabBtnChannel').onclick = () => switchTab('channel', currentUser ? currentUser.uid : activeChannelUid);
+  document.getElementById('userPill').onclick = () => { if (currentUser) switchTab('channel', currentUser.uid); };
+
+  document.getElementById('globalSearchInput').addEventListener('input', e => {
+    searchQuery = e.target.value.trim().toLowerCase();
+    if (activeTab === 'feed') renderCommunityFeed();
+    else if (activeTab === 'library') renderLibraryFiltered();
+  });
+
+  function renderLibraryFiltered() {
+    if (!searchQuery) return renderLibrary();
+    libraryGrid.innerHTML = '';
+    const filtered = games.filter(g => (g.title || '').toLowerCase().includes(searchQuery));
+    if (!filtered.length) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-library';
+      empty.textContent = 'No local games match your search.';
+      libraryGrid.appendChild(empty);
+      return;
+    }
+    const origGames = games;
+    games = filtered;
+    renderLibrary();
+    games = origGames;
+  }
+
+  /* ==================== COMMUNITY FEED ==================== */
+  async function loadCommunityFeed() {
+    if (!fbDb) return;
+    const grid = document.getElementById('communityGrid');
+    if (!communityGames.length) {
+      grid.innerHTML = '<div class="empty-library">Loading community games...</div>';
+    }
+    try {
+      const snap = await fbDb.collection('games').orderBy('createdAt', 'desc').limit(80).get();
+      communityGames = [];
+      snap.forEach(doc => communityGames.push({ id: doc.id, ...doc.data() }));
+      renderCommunityFeed();
+    } catch (e) {
+      grid.innerHTML = `<div class="empty-library">Could not load feed: ${escapeHtml(e.message)}</div>`;
+    }
+  }
+
+  function renderCommunityFeed() {
+    const grid = document.getElementById('communityGrid');
+    grid.innerHTML = '';
+    let list = communityGames.slice();
+
+    if (activeCat !== 'All') {
+      list = list.filter(g => (g.category || 'Other') === activeCat);
+    }
+    if (activeSort === 'subs') {
+      if (!currentUser) {
+        grid.innerHTML = '<div class="empty-library">Sign in to see games from channels you subscribe to!</div>';
+        return;
+      }
+      list = list.filter(g => mySubscribedIds.has(g.authorId));
+    }
+    if (searchQuery) {
+      list = list.filter(g =>
+        (g.title || '').toLowerCase().includes(searchQuery) ||
+        (g.authorName || '').toLowerCase().includes(searchQuery) ||
+        (g.description || '').toLowerCase().includes(searchQuery)
+      );
+    }
+
+    if (activeSort === 'plays') list.sort((a, b) => (b.plays || 0) - (a.plays || 0));
+    else if (activeSort === 'likes') list.sort((a, b) => (b.likes || 0) - (a.likes || 0));
+    else list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+    if (!list.length) {
+      const msg = activeSort === 'subs'
+        ? 'No games from your subscriptions yet. Explore and subscribe to creators!'
+        : 'No community games yet. Click "+ Post Game" to publish the first one!';
+      grid.innerHTML = `<div class="empty-library">${msg}</div>`;
+      return;
+    }
+
+    list.forEach(g => grid.appendChild(buildCommunityCard(g)));
+  }
+
+  function buildCommunityCard(g) {
+    const card = document.createElement('div');
+    card.className = 'yt-card';
+    const avColor = g.authorColor || pickAvatarColor(g.authorName || 'P');
+    const avLetter = (g.authorName || 'P')[0].toUpperCase();
+    const thumbHtml = g.thumbnail
+      ? `<img src="${g.thumbnail}" alt="" />`
+      : `<div class="yt-thumb-icon">&#127918;</div>`;
+    card.innerHTML = `
+      <div class="yt-thumb">
+        ${thumbHtml}
+        <span class="yt-cat-badge">${escapeHtml(g.category || 'Arcade')}</span>
+        <span class="yt-play-badge">&#9654; ${g.plays || 0} plays</span>
+      </div>
+      <div class="yt-info">
+        <div class="avatar" style="background:${avColor}">${escapeHtml(avLetter)}</div>
+        <div class="yt-meta-col">
+          <div class="yt-title" title="${escapeHtml(g.title)}">${escapeHtml(g.title)}</div>
+          <span class="yt-author" data-author="${escapeHtml(g.authorId)}">${escapeHtml(g.authorName || 'Unknown')}</span>
+          <div class="yt-stats">
+            <span>&#128077; ${g.likes || 0}</span>
+            <span>&#128172; ${g.commentCount || 0}</span>
+            <span>&bull; ${timeAgo(g.createdAt)}</span>
+          </div>
+        </div>
+      </div>
+    `;
+    card.querySelector('.yt-author').onclick = e => {
+      e.stopPropagation();
+      switchTab('channel', g.authorId);
+    };
+    card.onclick = () => openWatchGame(g.id);
+    return card;
+  }
+
+  document.querySelectorAll('#sortChips .chip').forEach(ch => {
+    ch.onclick = () => {
+      activeSort = ch.dataset.sort;
+      document.querySelectorAll('#sortChips .chip').forEach(x => x.classList.toggle('active', x === ch));
+      renderCommunityFeed();
+    };
+  });
+  document.querySelectorAll('#catChips .chip').forEach(ch => {
+    ch.onclick = () => {
+      activeCat = ch.dataset.cat;
+      document.querySelectorAll('#catChips .chip').forEach(x => x.classList.toggle('active', x === ch));
+      renderCommunityFeed();
+    };
+  });
+
+  /* ==================== WATCH / PLAY PUBLISHED GAME ==================== */
+  const watchView = document.getElementById('watchView');
+  const watchFrame = document.getElementById('watchFrame');
+  const watchLoading = document.getElementById('watchLoading');
+
+  async function openWatchGame(gameId) {
+    if (!fbDb) return showToast('Firebase not connected');
+    libraryView.classList.add('hidden');
+    studioView.classList.add('hidden');
+    watchView.classList.remove('hidden');
+    watchFrame.srcdoc = '';
+    watchLoading.classList.remove('hidden');
+    watchLoading.textContent = 'Loading game...';
+    activeWatchGame = null;
+    activeWatchFiles = null;
+
+    try {
+      const docRef = fbDb.collection('games').doc(gameId);
+      const snap = await docRef.get();
+      if (!snap.exists) {
+        watchLoading.textContent = 'Game not found or was deleted.';
+        return;
+      }
+      const g = { id: snap.id, ...snap.data() };
+      activeWatchGame = g;
+
+      // Update URL without reload
+      try { history.replaceState(null, '', '?play=' + encodeURIComponent(gameId)); } catch (e) {}
+
+      // Populate UI
+      document.getElementById('watchHeaderTitle').textContent = g.title;
+      document.getElementById('watchTitle').textContent = g.title;
+      document.getElementById('watchPlays').textContent = `${(g.plays || 0) + 1} plays`;
+      document.getElementById('watchDate').textContent = timeAgo(g.createdAt);
+      document.getElementById('watchCategory').textContent = g.category || 'Arcade';
+      document.getElementById('watchDesc').textContent = g.description || 'No description provided.';
+      document.getElementById('likeCount').textContent = g.likes || 0;
+      document.getElementById('dislikeCount').textContent = g.dislikes || 0;
+      document.getElementById('commentCount').textContent = g.commentCount || 0;
+
+      const av = document.getElementById('watchAuthorAvatar');
+      av.textContent = (g.authorName || 'C')[0].toUpperCase();
+      av.style.background = g.authorColor || pickAvatarColor(g.authorName);
+      document.getElementById('watchAuthorName').textContent = g.authorName || 'Creator';
+      document.getElementById('watchChannelLink').onclick = () => {
+        closeWatchView();
+        switchTab('channel', g.authorId);
+      };
+
+      const isOwner = !!(currentUser && currentUser.uid === g.authorId);
+      document.getElementById('btnDeletePublished').classList.toggle('hidden', !isOwner);
+      document.getElementById('btnWatchRemix').classList.toggle('hidden', !(isOwner || g.allowStudio));
+
+      // Increment play count
+      docRef.update({ plays: firebase.firestore.FieldValue.increment(1) }).catch(() => {});
+      const cached = communityGames.find(x => x.id === g.id);
+      if (cached) cached.plays = (cached.plays || 0) + 1;
+
+      // Load author subscriber count, vote state, and comments in parallel
+      loadAuthorSubCount(g.authorId);
+      updateWatchSubAndVoteUI();
+      loadComments(g.id);
+
+      // Load game payload chunks and unpack
+      const chunksSnap = await docRef.collection('chunks').orderBy('index').get();
+      let b64 = '';
+      chunksSnap.forEach(c => { b64 += c.data().data || ''; });
+      if (!b64) {
+        watchLoading.textContent = 'Game files are missing.';
+        return;
+      }
+      const binStr = atob(b64);
+      const bytes = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+      const files = await unpackZipToFiles(new Blob([bytes], { type: 'application/zip' }));
+      activeWatchFiles = files;
+
+      const runtimeDoc = buildRuntimeDocument(files);
+      watchFrame.srcdoc = runtimeDoc;
+      watchLoading.classList.add('hidden');
+      setTimeout(() => { try { watchFrame.focus(); watchFrame.contentWindow.focus(); } catch (e) {} }, 120);
+    } catch (e) {
+      watchLoading.textContent = 'Failed to load game: ' + e.message;
+    }
+  }
+
+  function closeWatchView() {
+    revokeBlobs();
+    watchFrame.srcdoc = '';
+    activeWatchGame = null;
+    activeWatchFiles = null;
+    watchView.classList.add('hidden');
+    libraryView.classList.remove('hidden');
+    try { history.replaceState(null, '', window.location.pathname); } catch (e) {}
+  }
+
+  document.getElementById('btnWatchBack').onclick = () => {
+    closeWatchView();
+    if (activeTab === 'feed') renderCommunityFeed();
+  };
+  document.getElementById('btnWatchRestart').onclick = () => {
+    if (!activeWatchFiles) return;
+    watchFrame.srcdoc = buildRuntimeDocument(activeWatchFiles);
+    setTimeout(() => { try { watchFrame.focus(); watchFrame.contentWindow.focus(); } catch (e) {} }, 100);
+  };
+  document.getElementById('btnWatchFullscreen').onclick = () => {
+    const stage = document.getElementById('watchStage');
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else if (stage.requestFullscreen) stage.requestFullscreen().catch(() => {});
+  };
+  document.getElementById('btnWatchRemix').onclick = async () => {
+    if (!activeWatchGame || !activeWatchFiles) return;
+    const copy = {
+      id: uid(),
+      title: activeWatchGame.title + ' (Remix)',
+      description: `Remixed from ${activeWatchGame.authorName}`,
+      updatedAt: Date.now(),
+      files: JSON.parse(JSON.stringify(activeWatchFiles))
+    };
+    games.unshift(copy);
+    await saveGames();
+    closeWatchView();
+    openGame(copy.id, false);
+    showToast('Opened copy in Studio');
+  };
+  document.getElementById('btnShareGame').onclick = () => {
+    if (!activeWatchGame) return;
+    const url = `${location.origin}${location.pathname}?play=${encodeURIComponent(activeWatchGame.id)}`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(() => showToast('Game link copied!')).catch(() => prompt('Copy game link:', url));
+    } else {
+      prompt('Copy game link:', url);
+    }
+  };
+  document.getElementById('btnDeletePublished').onclick = async () => {
+    if (!activeWatchGame || !currentUser || currentUser.uid !== activeWatchGame.authorId) return;
+    if (!confirm(`Delete "${activeWatchGame.title}" from the community?`)) return;
+    try {
+      const id = activeWatchGame.id;
+      const chunks = await fbDb.collection('games').doc(id).collection('chunks').get();
+      const batch = fbDb.batch();
+      chunks.forEach(c => batch.delete(c.ref));
+      batch.delete(fbDb.collection('games').doc(id));
+      await batch.commit();
+      communityGames = communityGames.filter(x => x.id !== id);
+      closeWatchView();
+      renderCommunityFeed();
+      showToast('Game deleted');
+    } catch (e) {
+      showToast('Delete failed: ' + e.message);
+    }
+  };
+
+  /* ==================== LIKES, DISLIKES & SUBSCRIPTIONS ==================== */
+  async function loadAuthorSubCount(authorId) {
+    try {
+      const snap = await fbDb.collection('users').doc(authorId).get();
+      const cnt = snap.exists ? (snap.data().subscriberCount || 0) : 0;
+      document.getElementById('watchAuthorSubs').textContent = `${cnt} subscriber${cnt === 1 ? '' : 's'}`;
+    } catch (e) {}
+  }
+
+  async function updateWatchSubAndVoteUI() {
+    if (!activeWatchGame) return;
+    const btnSub = document.getElementById('btnWatchSubscribe');
+    const isSelf = !!(currentUser && currentUser.uid === activeWatchGame.authorId);
+    btnSub.classList.toggle('hidden', isSelf);
+    const isSubbed = mySubscribedIds.has(activeWatchGame.authorId);
+    btnSub.textContent = isSubbed ? 'Subscribed' : 'Subscribe';
+    btnSub.classList.toggle('subscribed', isSubbed);
+
+    const btnLike = document.getElementById('btnLike');
+    const btnDislike = document.getElementById('btnDislike');
+    btnLike.classList.remove('active-like');
+    btnDislike.classList.remove('active-dislike');
+
+    if (currentUser && fbDb) {
+      try {
+        const vSnap = await fbDb.collection('games').doc(activeWatchGame.id).collection('votes').doc(currentUser.uid).get();
+        if (vSnap.exists) {
+          const val = vSnap.data().value;
+          if (val === 1) btnLike.classList.add('active-like');
+          else if (val === -1) btnDislike.classList.add('active-dislike');
+        }
+      } catch (e) {}
+    }
+  }
+
+  async function handleVote(targetVal) {
+    if (!activeWatchGame) return;
+    if (!currentUser) { openAuthModal('signin'); return showToast('Sign in to vote'); }
+    const gameRef = fbDb.collection('games').doc(activeWatchGame.id);
+    const voteRef = gameRef.collection('votes').doc(currentUser.uid);
+    try {
+      await fbDb.runTransaction(async tx => {
+        const [gSnap, vSnap] = await Promise.all([tx.get(gameRef), tx.get(voteRef)]);
+        if (!gSnap.exists) return;
+        const prev = vSnap.exists ? vSnap.data().value : 0;
+        let likes = gSnap.data().likes || 0;
+        let dislikes = gSnap.data().dislikes || 0;
+        const next = prev === targetVal ? 0 : targetVal;
+        if (prev === 1) likes = Math.max(0, likes - 1);
+        if (prev === -1) dislikes = Math.max(0, dislikes - 1);
+        if (next === 1) likes += 1;
+        if (next === -1) dislikes += 1;
+        if (next === 0) tx.delete(voteRef);
+        else tx.set(voteRef, { value: next, updatedAt: Date.now() });
+        tx.update(gameRef, { likes, dislikes });
+        activeWatchGame.likes = likes;
+        activeWatchGame.dislikes = dislikes;
+      });
+      document.getElementById('likeCount').textContent = activeWatchGame.likes;
+      document.getElementById('dislikeCount').textContent = activeWatchGame.dislikes;
+      const cached = communityGames.find(x => x.id === activeWatchGame.id);
+      if (cached) { cached.likes = activeWatchGame.likes; cached.dislikes = activeWatchGame.dislikes; }
+      updateWatchSubAndVoteUI();
+    } catch (e) {
+      showToast('Vote failed: ' + e.message);
+    }
+  }
+
+  document.getElementById('btnLike').onclick = () => handleVote(1);
+  document.getElementById('btnDislike').onclick = () => handleVote(-1);
+
+  async function toggleSubscribe(creatorId) {
+    if (!currentUser) { openAuthModal('signin'); return showToast('Sign in to subscribe'); }
+    if (currentUser.uid === creatorId) return;
+    const creatorRef = fbDb.collection('users').doc(creatorId);
+    const subRef = creatorRef.collection('subscribers').doc(currentUser.uid);
+    const followRef = fbDb.collection('users').doc(currentUser.uid).collection('following').doc(creatorId);
+    const already = mySubscribedIds.has(creatorId);
+    try {
+      const batch = fbDb.batch();
+      if (already) {
+        batch.delete(subRef);
+        batch.delete(followRef);
+        batch.update(creatorRef, { subscriberCount: firebase.firestore.FieldValue.increment(-1) });
+        await batch.commit();
+        mySubscribedIds.delete(creatorId);
+        showToast('Unsubscribed');
+      } else {
+        batch.set(subRef, { createdAt: Date.now() });
+        batch.set(followRef, { createdAt: Date.now() });
+        batch.update(creatorRef, { subscriberCount: firebase.firestore.FieldValue.increment(1) });
+        await batch.commit();
+        mySubscribedIds.add(creatorId);
+        showToast('Subscribed!');
+      }
+      if (activeWatchGame && activeWatchGame.authorId === creatorId) {
+        loadAuthorSubCount(creatorId);
+        updateWatchSubAndVoteUI();
+      }
+      if (activeTab === 'channel' && activeChannelUid === creatorId) {
+        loadChannelPage(creatorId);
+      }
+    } catch (e) {
+      showToast('Subscription failed: ' + e.message);
+    }
+  }
+
+  document.getElementById('btnWatchSubscribe').onclick = () => {
+    if (activeWatchGame) toggleSubscribe(activeWatchGame.authorId);
+  };
+
+  /* ==================== COMMENTS ==================== */
+  async function loadComments(gameId) {
+    const listEl = document.getElementById('commentList');
+    listEl.innerHTML = '<div style="color:var(--text-dim);font-size:13px;">Loading comments...</div>';
+    try {
+      const snap = await fbDb.collection('games').doc(gameId).collection('comments').orderBy('createdAt', 'desc').limit(100).get();
+      listEl.innerHTML = '';
+      if (snap.empty) {
+        listEl.innerHTML = '<div style="color:var(--text-dim);font-size:13px;">No comments yet. Be the first to comment!</div>';
+        return;
+      }
+      snap.forEach(doc => {
+        const c = { id: doc.id, ...doc.data() };
+        const item = document.createElement('div');
+        item.className = 'comment-item';
+        const avColor = c.authorColor || pickAvatarColor(c.authorName);
+        const canDel = currentUser && (currentUser.uid === c.authorId || (activeWatchGame && currentUser.uid === activeWatchGame.authorId));
+        item.innerHTML = `
+          <div class="avatar" style="background:${avColor}">${escapeHtml((c.authorName || 'U')[0].toUpperCase())}</div>
+          <div class="comment-body">
+            <div class="comment-head">
+              <span class="comment-author">${escapeHtml(c.authorName || 'Player')}</span>
+              <span class="comment-time">${timeAgo(c.createdAt)}</span>
+              ${canDel ? '<button class="btn-icon" data-del-c style="margin-left:auto;font-size:11px;color:var(--red);">Delete</button>' : ''}
+            </div>
+            <div class="comment-text">${escapeHtml(c.text)}</div>
+          </div>
+        `;
+        item.querySelector('.comment-author').onclick = () => {
+          closeWatchView();
+          switchTab('channel', c.authorId);
+        };
+        const delBtn = item.querySelector('[data-del-c]');
+        if (delBtn) {
+          delBtn.onclick = async () => {
+            await fbDb.collection('games').doc(gameId).collection('comments').doc(c.id).delete();
+            await fbDb.collection('games').doc(gameId).update({ commentCount: firebase.firestore.FieldValue.increment(-1) }).catch(() => {});
+            const cnt = Math.max(0, (parseInt(document.getElementById('commentCount').textContent, 10) || 1) - 1);
+            document.getElementById('commentCount').textContent = cnt;
+            loadComments(gameId);
+          };
+        }
+        listEl.appendChild(item);
+      });
+    } catch (e) {
+      listEl.innerHTML = `<div style="color:var(--red);font-size:13px;">Could not load comments: ${escapeHtml(e.message)}</div>`;
+    }
+  }
+
+  document.getElementById('btnPostComment').onclick = async () => {
+    if (!activeWatchGame) return;
+    if (!currentUser || !currentProfile) { openAuthModal('signin'); return showToast('Sign in to comment'); }
+    const input = document.getElementById('commentInput');
+    const text = input.value.trim();
+    if (!text) return;
+    try {
+      await fbDb.collection('games').doc(activeWatchGame.id).collection('comments').add({
+        authorId: currentUser.uid,
+        authorName: currentProfile.username,
+        authorColor: currentProfile.avatarColor || pickAvatarColor(currentProfile.username),
+        text,
+        createdAt: Date.now()
+      });
+      await fbDb.collection('games').doc(activeWatchGame.id).update({ commentCount: firebase.firestore.FieldValue.increment(1) }).catch(() => {});
+      input.value = '';
+      const cnt = (parseInt(document.getElementById('commentCount').textContent, 10) || 0) + 1;
+      document.getElementById('commentCount').textContent = cnt;
+      const cached = communityGames.find(x => x.id === activeWatchGame.id);
+      if (cached) cached.commentCount = cnt;
+      loadComments(activeWatchGame.id);
+    } catch (e) {
+      showToast('Comment failed: ' + e.message);
+    }
+  };
+
+  /* ==================== CHANNEL PAGE ==================== */
+  async function loadChannelPage(uidToLoad) {
+    if (!uidToLoad || !fbDb) return;
+    activeChannelUid = uidToLoad;
+    const hero = document.getElementById('channelHero');
+    const grid = document.getElementById('channelGrid');
+    hero.innerHTML = '<div style="color:var(--text-dim);">Loading channel...</div>';
+    grid.innerHTML = '';
+    try {
+      const [uSnap, gSnap] = await Promise.all([
+        fbDb.collection('users').doc(uidToLoad).get(),
+        fbDb.collection('games').where('authorId', '==', uidToLoad).get()
+      ]);
+      const prof = uSnap.exists ? uSnap.data() : { username: 'Creator', bio: '', subscriberCount: 0 };
+      const channelGames = [];
+      gSnap.forEach(d => channelGames.push({ id: d.id, ...d.data() }));
+      channelGames.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      const totalPlays = channelGames.reduce((s, g) => s + (g.plays || 0), 0);
+      const isMe = !!(currentUser && currentUser.uid === uidToLoad);
+      const isSub = mySubscribedIds.has(uidToLoad);
+      const avColor = prof.avatarColor || pickAvatarColor(prof.username);
+
+      hero.innerHTML = `
+        <div class="channel-hero-left">
+          <div class="avatar avatar-lg" style="background:${avColor}">${escapeHtml((prof.username || 'C')[0].toUpperCase())}</div>
+          <div>
+            <h2>${escapeHtml(prof.username || 'Creator')}</h2>
+            <div class="channel-hero-stats">
+              ${prof.subscriberCount || 0} subscriber${(prof.subscriberCount || 0) === 1 ? '' : 's'} &bull;
+              ${channelGames.length} game${channelGames.length === 1 ? '' : 's'} &bull;
+              ${totalPlays} total plays
+            </div>
+            <div class="channel-hero-bio">${escapeHtml(prof.bio || '')}</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;">
+          ${isMe
+            ? '<button class="btn" id="btnEditChannelBio">Edit Bio</button><button class="btn btn-green" id="btnChannelPost">+ Post Game</button>'
+            : `<button class="btn btn-sub ${isSub ? 'subscribed' : ''}" id="btnChannelSub">${isSub ? 'Subscribed' : 'Subscribe'}</button>`
+          }
+        </div>
+      `;
+
+      if (isMe) {
+        document.getElementById('btnEditChannelBio').onclick = async () => {
+          const nextBio = prompt('Update your channel bio:', prof.bio || '');
+          if (nextBio === null) return;
+          await fbDb.collection('users').doc(uidToLoad).update({ bio: nextBio.trim() });
+          if (currentProfile) currentProfile.bio = nextBio.trim();
+          loadChannelPage(uidToLoad);
+          showToast('Bio updated');
+        };
+        document.getElementById('btnChannelPost').onclick = () => openPostModal();
+      } else {
+        document.getElementById('btnChannelSub').onclick = () => toggleSubscribe(uidToLoad);
+      }
+
+      if (!channelGames.length) {
+        grid.innerHTML = `<div class="empty-library">${isMe ? 'You haven\'t posted any games yet. Click "+ Post Game" to share your first game!' : 'This channel hasn\'t posted any games yet.'}</div>`;
+      } else {
+        channelGames.forEach(g => grid.appendChild(buildCommunityCard(g)));
+      }
+    } catch (e) {
+      hero.innerHTML = `<div style="color:var(--red);">Could not load channel: ${escapeHtml(e.message)}</div>`;
+    }
+  }
+
+  /* ==================== AUTH MODAL ==================== */
+  const authModal = document.getElementById('authModal');
+  function openAuthModal(mode = 'signin') {
+    authMode = mode;
+    document.getElementById('authError').classList.add('hidden');
+    document.getElementById('authModalTitle').textContent = mode === 'signup' ? 'Create Your Channel' : 'Sign In to ArcadeForge';
+    document.getElementById('authUsernameField').classList.toggle('hidden', mode !== 'signup');
+    document.getElementById('btnSubmitAuth').textContent = mode === 'signup' ? 'Create Account' : 'Sign In';
+    document.getElementById('authSwitchText').innerHTML = mode === 'signup'
+      ? 'Already have an account? <a id="btnToggleAuthMode">Sign in</a>'
+      : 'Don\'t have an account? <a id="btnToggleAuthMode">Create one</a>';
+    document.getElementById('btnToggleAuthMode').onclick = () => openAuthModal(mode === 'signup' ? 'signin' : 'signup');
+    authModal.classList.remove('hidden');
+    (mode === 'signup' ? document.getElementById('authUsername') : document.getElementById('authEmail')).focus();
+  }
+
+  document.getElementById('btnSignInOpen').onclick = () => openAuthModal('signin');
+  document.getElementById('btnCancelAuth').onclick = () => authModal.classList.add('hidden');
+  document.getElementById('btnSignOut').onclick = async () => {
+    if (!fbAuth) return;
+    await fbAuth.signOut();
+    showToast('Signed out');
+    if (activeTab === 'channel') switchTab('feed');
+  };
+
+  document.getElementById('btnSubmitAuth').onclick = async () => {
+    if (!fbAuth) return;
+    const errEl = document.getElementById('authError');
+    errEl.classList.add('hidden');
+    const email = document.getElementById('authEmail').value.trim();
+    const pass = document.getElementById('authPassword').value;
+    const uname = document.getElementById('authUsername').value.trim();
+    if (!email || !pass) {
+      errEl.textContent = 'Please enter your email and password.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+    try {
+      if (authMode === 'signup') {
+        if (!uname) {
+          errEl.textContent = 'Please choose a channel name.';
+          errEl.classList.remove('hidden');
+          return;
+        }
+        const cred = await fbAuth.createUserWithEmailAndPassword(email, pass);
+        await cred.user.updateProfile({ displayName: uname });
+        await ensureUserProfile(cred.user, uname);
+        updateAuthUI();
+        showToast(`Welcome, ${uname}!`);
+      } else {
+        await fbAuth.signInWithEmailAndPassword(email, pass);
+        showToast('Signed in!');
+      }
+      authModal.classList.add('hidden');
+    } catch (e) {
+      errEl.textContent = e.message.replace(/^Firebase:\s*/i, '');
+      errEl.classList.remove('hidden');
+    }
+  };
+
+  /* ==================== POST / PUBLISH GAME MODAL ==================== */
+  const postGameModal = document.getElementById('postGameModal');
+  const postSourceSelect = document.getElementById('postSourceSelect');
+
+  function openPostModal(preselectLocalId = null) {
+    if (!currentUser || !currentProfile) {
+      openAuthModal('signin');
+      showToast('Sign in to post a game');
+      return;
+    }
+    pendingPostFiles = null;
+    pendingPostThumb = '';
+    document.getElementById('postError').classList.add('hidden');
+    document.getElementById('postFilesStatus').textContent = 'No files selected';
+    document.getElementById('lblPostThumb').textContent = 'Pick Image';
+    document.getElementById('postTitle').value = '';
+    document.getElementById('postDesc').value = '';
+    document.getElementById('postAllowStudio').checked = false;
+
+    postSourceSelect.innerHTML = '<option value="__upload__">Upload a .zip, .html, folder, or files...</option>';
+    games.forEach(g => {
+      const opt = document.createElement('option');
+      opt.value = g.id;
+      opt.textContent = `From My Library: ${g.title} (${Object.keys(g.files).length} files)`;
+      postSourceSelect.appendChild(opt);
+    });
+
+    if (preselectLocalId) {
+      postSourceSelect.value = preselectLocalId;
+      const found = games.find(g => g.id === preselectLocalId);
+      if (found) {
+        document.getElementById('postTitle').value = found.title;
+        document.getElementById('postDesc').value = found.description || '';
+      }
+    }
+    document.getElementById('postUploadArea').classList.toggle('hidden', postSourceSelect.value !== '__upload__');
+    postGameModal.classList.remove('hidden');
+  }
+
+  postSourceSelect.onchange = () => {
+    const isUp = postSourceSelect.value === '__upload__';
+    document.getElementById('postUploadArea').classList.toggle('hidden', !isUp);
+    if (!isUp) {
+      const found = games.find(g => g.id === postSourceSelect.value);
+      if (found) {
+        document.getElementById('postTitle').value = found.title;
+        document.getElementById('postDesc').value = found.description || '';
+      }
+    }
+  };
+
+  async function handlePostFileSelection(fileList) {
+    const items = normalizeInputItems(fileList).filter(it => it && it.file && !isIgnoredFilePath(it.path));
+    if (!items.length) return;
+    try {
+      let files = {};
+      if (items.length === 1 && items[0].file.name.toLowerCase().endsWith('.zip')) {
+        files = await unpackZipToFiles(items[0].file);
+      } else {
+        for (const { path, file } of items) {
+          if (file.name.toLowerCase().endsWith('.zip')) Object.assign(files, await unpackZipToFiles(file));
+          else files[path] = await readFileAuto(file);
+        }
+        files = stripCommonRoot(files);
+      }
+      pendingPostFiles = files;
+      document.getElementById('postFilesStatus').textContent = `${Object.keys(files).length} file(s) ready`;
+      if (!document.getElementById('postTitle').value.trim()) {
+        const firstPath = items[0].path;
+        const guess = firstPath.includes('/') ? firstPath.split('/')[0] : items[0].file.name.replace(/\.[^.]+$/, '');
+        document.getElementById('postTitle').value = guess;
+      }
+    } catch (e) {
+      showToast('Could not read files: ' + e.message);
+    }
+  }
+
+  const inputPostFiles = document.getElementById('inputPostFiles');
+  inputPostFiles.addEventListener('change', async () => {
+    const picked = Array.from(inputPostFiles.files || []);
+    inputPostFiles.value = '';
+    if (picked.length) await handlePostFileSelection(picked);
+  });
+  const inputPostFolder = document.getElementById('inputPostFolder');
+  inputPostFolder.addEventListener('change', async () => {
+    const picked = Array.from(inputPostFolder.files || []);
+    inputPostFolder.value = '';
+    if (picked.length) await handlePostFileSelection(picked);
+  });
+
+  // Resize thumbnail to lightweight 480x270 JPEG
+  const inputPostThumb = document.getElementById('inputPostThumb');
+  inputPostThumb.addEventListener('change', () => {
+    const f = inputPostThumb.files[0];
+    inputPostThumb.value = '';
+    if (!f) return;
+    const img = new Image();
+    const url = URL.createObjectURL(f);
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 480; canvas.height = 270;
+      const ctx = canvas.getContext('2d');
+      const scale = Math.max(480 / img.width, 270 / img.height);
+      const w = img.width * scale, h = img.height * scale;
+      ctx.drawImage(img, (480 - w) / 2, (270 - h) / 2, w, h);
+      pendingPostThumb = canvas.toDataURL('image/jpeg', 0.78);
+      URL.revokeObjectURL(url);
+      document.getElementById('lblPostThumb').textContent = '✓ Image Ready';
+    };
+    img.src = url;
+  });
+
+  document.getElementById('btnOpenPostModal').onclick = () => openPostModal();
+  document.getElementById('btnCancelPost').onclick = () => postGameModal.classList.add('hidden');
+
+  document.getElementById('btnConfirmPost').onclick = async () => {
+    if (!currentUser || !currentProfile || !fbDb) return;
+    const errEl = document.getElementById('postError');
+    errEl.classList.add('hidden');
+    const title = document.getElementById('postTitle').value.trim();
+    const description = document.getElementById('postDesc').value.trim();
+    const category = document.getElementById('postCategory').value;
+    const allowStudio = document.getElementById('postAllowStudio').checked;
+
+    let filesToPublish = null;
+    if (postSourceSelect.value === '__upload__') {
+      filesToPublish = pendingPostFiles;
+    } else {
+      const found = games.find(g => g.id === postSourceSelect.value);
+      if (found) filesToPublish = found.files;
+    }
+
+    if (!title) { errEl.textContent = 'Please enter a game title.'; errEl.classList.remove('hidden'); return; }
+    if (!filesToPublish || !Object.keys(filesToPublish).length) {
+      errEl.textContent = 'Please choose a game from your library or upload game files.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+
+    const btn = document.getElementById('btnConfirmPost');
+    btn.disabled = true;
+    btn.textContent = 'Publishing...';
+    try {
+      const zip = new JSZip();
+      for (const [path, content] of Object.entries(filesToPublish)) {
+        if (isDataUrl(content)) zip.file(path, content.split(',')[1] || '', { base64: true });
+        else zip.file(path, content);
+      }
+      const b64 = await zip.generateAsync({ type: 'base64', compression: 'DEFLATE', compressionOptions: { level: 6 } });
+      if (b64.length > 8 * 1024 * 1024) {
+        throw new Error('Compressed game is over 8 MB. Try using smaller images/audio.');
+      }
+
+      const gameRef = fbDb.collection('games').doc();
+      const CHUNK_SIZE = 600000;
+      const numChunks = Math.ceil(b64.length / CHUNK_SIZE);
+
+      await gameRef.set({
+        title,
+        description,
+        category,
+        thumbnail: pendingPostThumb || '',
+        allowStudio,
+        authorId: currentUser.uid,
+        authorName: currentProfile.username,
+        authorColor: currentProfile.avatarColor || pickAvatarColor(currentProfile.username),
+        likes: 0,
+        dislikes: 0,
+        plays: 0,
+        commentCount: 0,
+        chunkCount: numChunks,
+        createdAt: Date.now()
+      });
+
+      for (let i = 0; i < numChunks; i++) {
+        await gameRef.collection('chunks').doc(String(i)).set({
+          index: i,
+          data: b64.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE)
+        });
+      }
+
+      postGameModal.classList.add('hidden');
+      showToast(`Published "${title}"!`);
+      await loadCommunityFeed();
+      openWatchGame(gameRef.id);
+    } catch (e) {
+      errEl.textContent = 'Publish failed: ' + e.message;
+      errEl.classList.remove('hidden');
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '&#9654; Publish Game';
+    }
+  };
+
   // Boot
+  initFirebase();
   loadGames();
+  loadCommunityFeed();
+  const playParam = new URLSearchParams(window.location.search).get('play');
+  if (playParam) openWatchGame(playParam);
 })();
 </script>
 </body>
