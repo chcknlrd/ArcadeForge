@@ -2715,7 +2715,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   }
 
   async function loadMySubscriptions() {
-    mySubscribedIds = loadLocalSubs();
+    mySubscribedIds = new Set();
     if (!currentProfile || !fbDb) return;
     try {
       const snap = await fbDb.collection('users').doc(currentProfile.uid).collection('following').get();
@@ -2803,22 +2803,16 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   }
 
   async function loadCommunityFeed() {
+    if (!fbDb) return;
     const grid = document.getElementById('communityGrid');
     if (!communityGames.length) renderSkeletonGrid(grid, 6);
-    if (!fbDb) {
-      communityGames = mergeWithShowcaseGames([]);
-      renderCommunityFeed();
-      return;
-    }
     try {
       const snap = await fbDb.collection('games').orderBy('createdAt', 'desc').limit(80).get();
-      const realGames = [];
-      snap.forEach(doc => realGames.push({ id: doc.id, ...doc.data() }));
-      communityGames = mergeWithShowcaseGames(realGames);
+      communityGames = [];
+      snap.forEach(doc => communityGames.push({ id: doc.id, ...doc.data() }));
       renderCommunityFeed();
     } catch (e) {
-      communityGames = mergeWithShowcaseGames([]);
-      renderCommunityFeed();
+      grid.innerHTML = `<div class="empty-library">Could not load feed: ${escapeHtml(e.message)}</div>`;
     }
   }
 
@@ -3055,8 +3049,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   const watchLoading = document.getElementById('watchLoading');
 
   async function openWatchGame(gameId) {
-    const builtinGame = SHOWCASE_GAME_MAP.get(gameId);
-    if (!builtinGame && !fbDb) return showToast('Firebase not connected');
+    if (!fbDb) return showToast('Firebase not connected');
     libraryView.classList.add('hidden');
     studioView.classList.add('hidden');
     watchView.classList.remove('hidden');
@@ -3071,19 +3064,13 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     document.getElementById('btnWatchRemix').classList.add('hidden');
 
     try {
-      let g = null;
-      let docRef = null;
-      if (builtinGame) {
-        g = builtinGame;
-      } else {
-        docRef = fbDb.collection('games').doc(gameId);
-        const snap = await docRef.get();
-        if (!snap.exists) {
-          watchLoading.textContent = 'Game not found or was deleted.';
-          return;
-        }
-        g = { id: snap.id, ...snap.data() };
+      const docRef = fbDb.collection('games').doc(gameId);
+      const snap = await docRef.get();
+      if (!snap.exists) {
+        watchLoading.textContent = 'Game not found or was deleted.';
+        return;
       }
+      const g = { id: snap.id, ...snap.data() };
       activeWatchGame = g;
 
       // Update URL without reload
@@ -3147,44 +3134,33 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
       updateFavoriteBtnUI();
 
       // Increment play count
-      if (docRef) {
-        docRef.update({ plays: firebase.firestore.FieldValue.increment(1) }).catch(() => {});
-      }
+      docRef.update({ plays: firebase.firestore.FieldValue.increment(1) }).catch(() => {});
       const cached = communityGames.find(x => x.id === g.id);
       if (cached) cached.plays = (cached.plays || 0) + 1;
-      else g.plays = (g.plays || 0) + 1;
 
       // Load author subscriber count, vote state, and comments in parallel
       loadAuthorSubCount(g.authorId);
       updateWatchSubAndVoteUI();
       loadComments(g.id);
 
-      if (g.builtin) {
-        const htmlStr = getShowcaseGameHtml(g);
-        activeWatchFiles = { 'index.html': htmlStr };
-        watchFrame.srcdoc = htmlStr;
-        watchLoading.classList.add('hidden');
-        setTimeout(() => { try { watchFrame.focus(); watchFrame.contentWindow.focus(); } catch (e) {} }, 120);
-      } else {
-        // Load game payload chunks and unpack
-        const chunksSnap = await docRef.collection('chunks').orderBy('index').get();
-        let b64 = '';
-        chunksSnap.forEach(c => { b64 += c.data().data || ''; });
-        if (!b64) {
-          watchLoading.textContent = 'Game files are missing.';
-          return;
-        }
-        const binStr = atob(b64);
-        const bytes = new Uint8Array(binStr.length);
-        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
-        const files = await unpackZipToFiles(new Blob([bytes], { type: 'application/zip' }));
-        activeWatchFiles = files;
-
-        const runtimeDoc = buildRuntimeDocument(files);
-        watchFrame.srcdoc = runtimeDoc;
-        watchLoading.classList.add('hidden');
-        setTimeout(() => { try { watchFrame.focus(); watchFrame.contentWindow.focus(); } catch (e) {} }, 120);
+      // Load game payload chunks and unpack
+      const chunksSnap = await docRef.collection('chunks').orderBy('index').get();
+      let b64 = '';
+      chunksSnap.forEach(c => { b64 += c.data().data || ''; });
+      if (!b64) {
+        watchLoading.textContent = 'Game files are missing.';
+        return;
       }
+      const binStr = atob(b64);
+      const bytes = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
+      const files = await unpackZipToFiles(new Blob([bytes], { type: 'application/zip' }));
+      activeWatchFiles = files;
+
+      const runtimeDoc = buildRuntimeDocument(files);
+      watchFrame.srcdoc = runtimeDoc;
+      watchLoading.classList.add('hidden');
+      setTimeout(() => { try { watchFrame.focus(); watchFrame.contentWindow.focus(); } catch (e) {} }, 120);
     } catch (e) {
       watchLoading.textContent = 'Failed to load game: ' + e.message;
     }
@@ -3427,12 +3403,6 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
 
   /* ==================== LIKES, DISLIKES & SUBSCRIPTIONS ==================== */
   async function loadAuthorSubCount(authorId) {
-    const aiCh = SHOWCASE_CHANNEL_MAP.get(authorId);
-    if (aiCh) {
-      const cnt = (aiCh.subscriberCount || 0) + (mySubscribedIds.has(authorId) ? 1 : 0);
-      document.getElementById('watchAuthorSubs').textContent = `${cnt} subscriber${cnt === 1 ? '' : 's'}`;
-      return;
-    }
     try {
       const snap = await fbDb.collection('users').doc(authorId).get();
       if (snap.exists) {
@@ -3462,11 +3432,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     btnLike.classList.remove('active-like');
     btnDislike.classList.remove('active-dislike');
 
-    if (activeWatchGame.builtin) {
-      const lv = localStorage.getItem('af_vote_' + activeWatchGame.id);
-      if (lv === 'like') btnLike.classList.add('active-like');
-      else if (lv === 'dislike') btnDislike.classList.add('active-dislike');
-    } else if (currentProfile && fbDb) {
+    if (currentProfile && fbDb) {
       try {
         const vSnap = await fbDb.collection('games').doc(activeWatchGame.id).collection('votes').doc(currentProfile.uid).get();
         if (vSnap.exists) {
@@ -3480,22 +3446,6 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
 
   async function handleVote(targetVal) {
     if (!activeWatchGame) return;
-    if (activeWatchGame.builtin) {
-      const key = 'af_vote_' + activeWatchGame.id;
-      const prevStr = localStorage.getItem(key);
-      const prev = prevStr === 'like' ? 1 : prevStr === 'dislike' ? -1 : 0;
-      const next = prev === targetVal ? 0 : targetVal;
-      if (prev === 1) activeWatchGame.likes = Math.max(0, (activeWatchGame.likes || 0) - 1);
-      if (prev === -1) activeWatchGame.dislikes = Math.max(0, (activeWatchGame.dislikes || 0) - 1);
-      if (next === 1) activeWatchGame.likes = (activeWatchGame.likes || 0) + 1;
-      if (next === -1) activeWatchGame.dislikes = (activeWatchGame.dislikes || 0) + 1;
-      if (next === 0) localStorage.removeItem(key);
-      else localStorage.setItem(key, next === 1 ? 'like' : 'dislike');
-      document.getElementById('likeCount').textContent = activeWatchGame.likes;
-      document.getElementById('dislikeCount').textContent = activeWatchGame.dislikes;
-      updateWatchSubAndVoteUI();
-      return;
-    }
     if (!currentProfile || !fbDb) return;
     const gameRef = fbDb.collection('games').doc(activeWatchGame.id);
     const voteRef = gameRef.collection('votes').doc(currentProfile.uid);
@@ -3531,27 +3481,6 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   document.getElementById('btnDislike').onclick = () => handleVote(-1);
 
   async function toggleSubscribe(creatorId) {
-    if (SHOWCASE_CHANNEL_MAP.has(creatorId)) {
-      const localSet = loadLocalSubs();
-      if (mySubscribedIds.has(creatorId)) {
-        mySubscribedIds.delete(creatorId);
-        localSet.delete(creatorId);
-        showToast('Unsubscribed');
-      } else {
-        mySubscribedIds.add(creatorId);
-        localSet.add(creatorId);
-        showToast('Subscribed!');
-      }
-      saveLocalSubs(localSet);
-      if (activeWatchGame && activeWatchGame.authorId === creatorId) {
-        loadAuthorSubCount(creatorId);
-        updateWatchSubAndVoteUI();
-      }
-      if (activeTab === 'channel' && activeChannelUid === creatorId) {
-        loadChannelPage(creatorId);
-      }
-      return;
-    }
     if (!currentProfile || !fbDb) return;
     if (currentProfile.uid === creatorId) return;
     const creatorRef = fbDb.collection('users').doc(creatorId);
@@ -3594,40 +3523,6 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   /* ==================== COMMENTS ==================== */
   async function loadComments(gameId) {
     const listEl = document.getElementById('commentList');
-    const aiGame = SHOWCASE_GAME_MAP.get(gameId);
-    if (aiGame) {
-      const combined = [...getLocalComments(gameId), ...(aiGame.seedComments || [])];
-      document.getElementById('commentCount').textContent = combined.length;
-      aiGame.commentCount = combined.length;
-      listEl.innerHTML = '';
-      combined.forEach(c => {
-        const item = document.createElement('div');
-        item.className = 'comment-item';
-        const avColor = c.authorColor || pickAvatarColor(c.authorName);
-        const canDel = !!(c.isLocal && currentProfile && currentProfile.uid === c.authorId);
-        item.innerHTML = `
-          <div class="avatar" style="background:${avColor}">${avatarInnerHtml(c.authorName || 'U', c.authorAvatar)}</div>
-          <div class="comment-body">
-            <div class="comment-head">
-              <span class="comment-author">${escapeHtml(c.authorName || 'Player')}</span>
-              <span class="comment-time">${timeAgo(c.createdAt)}</span>
-              ${canDel ? '<span class="comment-actions-right"><button class="btn-icon" data-del-lc style="font-size:11px;color:var(--red);">Delete</button></span>' : ''}
-            </div>
-            <div class="comment-text">${escapeHtml(c.text)}</div>
-          </div>
-        `;
-        item.querySelector('.comment-author').onclick = () => {
-          closeWatchView();
-          switchTab('channel', c.authorId);
-        };
-        const delBtn = item.querySelector('[data-del-lc]');
-        if (delBtn) {
-          delBtn.onclick = () => { deleteLocalComment(gameId, c.id); loadComments(gameId); };
-        }
-        listEl.appendChild(item);
-      });
-      return;
-    }
     listEl.innerHTML = '<div style="color:var(--text-dim);font-size:13px;">Loading comments...</div>';
     try {
       const snap = await fbDb.collection('games').doc(gameId).collection('comments').orderBy('createdAt', 'desc').limit(100).get();
@@ -3711,26 +3606,10 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
 
   document.getElementById('btnPostComment').onclick = async () => {
     if (!activeWatchGame) return;
+    if (!currentProfile || !fbDb) return;
     const input = document.getElementById('commentInput');
     const text = input.value.trim();
     if (!text) return;
-    if (activeWatchGame.builtin) {
-      if (!currentProfile) loadOrCreateLocalProfile();
-      saveLocalComment(activeWatchGame.id, {
-        id: 'lc_' + Date.now(),
-        isLocal: true,
-        authorId: currentProfile.uid,
-        authorName: currentProfile.username,
-        authorColor: currentProfile.avatarColor || pickAvatarColor(currentProfile.username),
-        authorAvatar: currentProfile.avatarImage || '',
-        text,
-        createdAt: Date.now()
-      });
-      input.value = '';
-      loadComments(activeWatchGame.id);
-      return;
-    }
-    if (!currentProfile || !fbDb) return;
     try {
       await fbDb.collection('games').doc(activeWatchGame.id).collection('comments').add({
         authorId: currentProfile.uid,
@@ -3754,33 +3633,20 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
 
   /* ==================== CHANNEL PAGE ==================== */
   async function loadChannelPage(uidToLoad) {
-    const aiCh = SHOWCASE_CHANNEL_MAP.get(uidToLoad);
-    if (!uidToLoad || (!aiCh && !fbDb)) return;
+    if (!uidToLoad || !fbDb) return;
     activeChannelUid = uidToLoad;
     const hero = document.getElementById('channelHero');
     const grid = document.getElementById('channelGrid');
     hero.innerHTML = '<div style="color:var(--text-dim);">Loading channel...</div>';
     grid.innerHTML = '';
     try {
-      let prof;
+      const [uSnap, gSnap] = await Promise.all([
+        fbDb.collection('users').doc(uidToLoad).get(),
+        fbDb.collection('games').where('authorId', '==', uidToLoad).get()
+      ]);
+      const prof = uSnap.exists ? uSnap.data() : { username: 'Creator', bio: '', subscriberCount: 0 };
       const channelGames = [];
-      if (aiCh) {
-        prof = {
-          username: aiCh.username,
-          bio: aiCh.bio,
-          avatarColor: aiCh.avatarColor,
-          subscriberCount: (aiCh.subscriberCount || 0) + (mySubscribedIds.has(uidToLoad) ? 1 : 0),
-          bannerBg: aiCh.bannerBg || ''
-        };
-        SHOWCASE_GAMES.filter(g => g.authorId === uidToLoad).forEach(g => channelGames.push(g));
-      } else {
-        const [uSnap, gSnap] = await Promise.all([
-          fbDb.collection('users').doc(uidToLoad).get(),
-          fbDb.collection('games').where('authorId', '==', uidToLoad).get()
-        ]);
-        prof = uSnap.exists ? uSnap.data() : { username: 'Creator', bio: '', subscriberCount: 0 };
-        gSnap.forEach(d => channelGames.push({ id: d.id, ...d.data() }));
-      }
+      gSnap.forEach(d => channelGames.push({ id: d.id, ...d.data() }));
       channelGames.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       const totalPlays = channelGames.reduce((s, g) => s + (g.plays || 0), 0);
       const isMe = !!(currentProfile && currentProfile.uid === uidToLoad);
@@ -3789,7 +3655,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
 
       const heroImg = prof.avatarImage || (isMe && currentProfile ? currentProfile.avatarImage : '');
       const bannerImg = prof.bannerImage || (isMe && currentProfile ? currentProfile.bannerImage : '');
-      const bannerStyle = bannerImg ? `style="background-image:url('${bannerImg}');"` : (prof.bannerBg ? `style="background:${prof.bannerBg};"` : '');
+      const bannerStyle = bannerImg ? `style="background-image:url('${bannerImg}');"` : '';
       hero.innerHTML = `
         <div class="channel-banner" ${bannerStyle}>
           ${isMe ? `<label class="btn btn-sm channel-banner-btn" for="inputChannelBanner">&#128247; Change Banner</label><input type="file" id="inputChannelBanner" accept="image/*" class="sr-file-input" />` : ''}
@@ -4681,11 +4547,10 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   const builtinLikedSet = new Set();
 
   function getMinigamesList() {
-    const comm = communityGames.filter(g => !!g.isMinigame && !g.builtin);
-    const showcaseMinis = SHOWCASE_GAMES.filter(g => !!g.isMinigame);
+    const comm = communityGames.filter(g => !!g.isMinigame);
     if (shortsFilter === 'community') return comm;
-    if (shortsFilter === 'builtin') return [...BUILTIN_MINIGAMES, ...showcaseMinis];
-    return [...comm, ...BUILTIN_MINIGAMES, ...showcaseMinis];
+    if (shortsFilter === 'builtin') return BUILTIN_MINIGAMES.slice();
+    return [...comm, ...BUILTIN_MINIGAMES];
   }
 
   function pauseAllMinigames() {
@@ -4705,7 +4570,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     if (iframe.srcdoc) return; // already running
     try {
       if (item.builtin) {
-        iframe.srcdoc = item.html || getShowcaseGameHtml(item);
+        iframe.srcdoc = item.html;
         if (ph) ph.classList.add('hidden');
       } else {
         if (ph) {
@@ -4840,7 +4705,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
 
       // Author button
       slide.querySelector('[data-s-author]').onclick = () => {
-        if (item.authorId) switchTab('channel', item.authorId);
+        if (!item.builtin && item.authorId) switchTab('channel', item.authorId);
         else showToast('Built-in PlayWave Quick Play Minigame');
       };
 
@@ -4927,12 +4792,9 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     if (fbDb && !communityGames.length) {
       try {
         const snap = await fbDb.collection('games').orderBy('createdAt', 'desc').limit(80).get();
-        const realGames = [];
-        snap.forEach(doc => realGames.push({ id: doc.id, ...doc.data() }));
-        communityGames = mergeWithShowcaseGames(realGames);
-      } catch (e) {
-        communityGames = mergeWithShowcaseGames([]);
-      }
+        communityGames = [];
+        snap.forEach(doc => communityGames.push({ id: doc.id, ...doc.data() }));
+      } catch (e) {}
     }
     renderMinigamesFeed();
   }
@@ -4945,809 +4807,6 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     };
   });
   document.getElementById('btnPostMinigame').onclick = () => openPostModal(null, { asMinigame: true });
-
-  /* ==================== BUILT-IN CREATOR CHANNELS & PLAYABLE ARCADE CATALOG ==================== */
-  const LOCAL_SUBS_KEY = 'playwave_local_subs_v1';
-  const LOCAL_COMMENTS_KEY = 'playwave_local_comments_v1';
-
-  function loadLocalSubs() {
-    try { return new Set(JSON.parse(localStorage.getItem(LOCAL_SUBS_KEY) || '[]')); } catch (e) { return new Set(); }
-  }
-  function saveLocalSubs(setObj) {
-    try { localStorage.setItem(LOCAL_SUBS_KEY, JSON.stringify(Array.from(setObj))); } catch (e) {}
-  }
-  function getLocalComments(gameId) {
-    try {
-      const all = JSON.parse(localStorage.getItem(LOCAL_COMMENTS_KEY) || '{}');
-      return Array.isArray(all[gameId]) ? all[gameId] : [];
-    } catch (e) { return []; }
-  }
-  function saveLocalComment(gameId, commentObj) {
-    try {
-      const all = JSON.parse(localStorage.getItem(LOCAL_COMMENTS_KEY) || '{}');
-      if (!Array.isArray(all[gameId])) all[gameId] = [];
-      all[gameId].unshift(commentObj);
-      localStorage.setItem(LOCAL_COMMENTS_KEY, JSON.stringify(all));
-    } catch (e) {}
-  }
-  function deleteLocalComment(gameId, commentId) {
-    try {
-      const all = JSON.parse(localStorage.getItem(LOCAL_COMMENTS_KEY) || '{}');
-      if (Array.isArray(all[gameId])) {
-        all[gameId] = all[gameId].filter(c => c.id !== commentId);
-        localStorage.setItem(LOCAL_COMMENTS_KEY, JSON.stringify(all));
-      }
-    } catch (e) {}
-  }
-
-  function buildShowcaseGameHtml(engine, cfg = {}) {
-    const title = cfg.title || 'Arcade Game';
-    const c1 = cfg.c1 || '#38bdf8';
-    const c2 = cfg.c2 || '#f43f5e';
-    const bg = cfg.bg || '#070b14';
-    const speed = cfg.speed || 1;
-    const baseHead = `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><style>*{box-sizing:border-box;margin:0;padding:0;user-select:none}html,body{width:100%;height:100%;background:${bg};color:#fff;font-family:system-ui,-apple-system,sans-serif;overflow:hidden}canvas{display:block;width:100%;height:100%;touch-action:none}</style></head><body>`;
-
-    if (engine === 'dodge') {
-      return baseHead + `<canvas id="c"></canvas><script>
-        const c=document.getElementById('c'),x=c.getContext('2d');
-        let W,H,px,py,obs,score,best=0,alive=true,t=0;
-        function rs(){W=c.width=innerWidth;H=c.height=innerHeight;if(!px){px=W/2;py=H*0.82;}}
-        addEventListener('resize',rs);rs();
-        function reset(){px=W/2;py=H*0.82;obs=[];score=0;t=0;alive=true;}
-        reset();
-        function mv(cx){if(!alive){reset();return;}px=Math.max(18,Math.min(W-18,cx));}
-        c.addEventListener('pointermove',e=>mv(e.clientX));c.addEventListener('pointerdown',e=>mv(e.clientX));
-        const K={};addEventListener('keydown',e=>{K[e.key]=1;if(!alive&&(e.key===' '||e.key==='Enter'))reset();});addEventListener('keyup',e=>K[e.key]=0);
-        function loop(){
-          x.fillStyle='rgba(7,11,20,0.3)';x.fillRect(0,0,W,H);
-          if(alive){
-            t++;score=Math.floor(t/5);
-            if(K.ArrowLeft||K.a)px=Math.max(18,px-7*${speed});if(K.ArrowRight||K.d)px=Math.min(W-18,px+7*${speed});
-            if(t%Math.max(9,22-Math.floor(t/160))===0)obs.push({x:Math.random()*(W-30)+15,y:-20,r:10+Math.random()*14,vy:(3+Math.min(6,t/280)+Math.random()*2)*${speed}});
-            for(let i=obs.length-1;i>=0;i--){
-              const o=obs[i];o.y+=o.vy;
-              x.shadowBlur=12;x.shadowColor='${c2}';x.fillStyle='${c2}';x.beginPath();x.arc(o.x,o.y,o.r,0,6.283);x.fill();
-              if(Math.hypot(o.x-px,o.y-py)<o.r+14){alive=false;best=Math.max(best,score);}
-              if(o.y>H+40)obs.splice(i,1);
-            }
-          }
-          x.shadowBlur=16;x.shadowColor='${c1}';x.fillStyle='${c1}';x.beginPath();x.arc(px,py,15,0,6.283);x.fill();x.shadowBlur=0;
-          x.fillStyle='#fff';x.font='700 18px system-ui';x.textAlign='left';x.fillText('SCORE '+score,16,32);
-          x.textAlign='right';x.fillStyle='#94a3b8';x.fillText('BEST '+best,W-16,32);
-          if(!alive){x.fillStyle='rgba(7,11,20,0.74)';x.fillRect(0,0,W,H);x.textAlign='center';x.fillStyle='${c1}';x.font='800 32px system-ui';x.fillText('GAME OVER',W/2,H/2-16);x.fillStyle='#fff';x.font='600 15px system-ui';x.fillText('Score: '+score+' • Tap or Space to Retry',W/2,H/2+18);}
-          requestAnimationFrame(loop);
-        }loop();
-      <\/script></body></html>`;
-    }
-
-    if (engine === 'breaker') {
-      return baseHead + `<canvas id="c"></canvas><script>
-        const c=document.getElementById('c'),x=c.getContext('2d');
-        let W,H,pw,px,bx,by,vx,vy,bricks,score=0,lives=3,over=false;
-        function initBricks(){
-          bricks=[];const cols=Math.max(6,Math.min(10,Math.floor(W/72))),rows=5,pad=8,bw=(W-pad*(cols+1))/cols,bh=22;
-          for(let r=0;r<rows;r++)for(let col=0;col<cols;col++)bricks.push({x:pad+col*(bw+pad),y:56+r*(bh+pad),w:bw,h:bh,alive:true,color:r%2?'${c1}':'${c2}'});
-        }
-        function resetBall(){bx=W/2;by=H-72;vx=(Math.random()>0.5?1:-1)*4.2*${speed};vy=-4.5*${speed};}
-        function reset(){score=0;lives=3;over=false;initBricks();resetBall();}
-        function rs(){W=c.width=innerWidth;H=c.height=innerHeight;pw=Math.min(130,W*0.24);px=W/2-pw/2;initBricks();resetBall();}
-        addEventListener('resize',rs);rs();
-        c.addEventListener('pointermove',e=>{px=Math.max(6,Math.min(W-pw-6,e.clientX-pw/2));});
-        c.addEventListener('pointerdown',e=>{if(over)reset();else px=Math.max(6,Math.min(W-pw-6,e.clientX-pw/2));});
-        const K={};addEventListener('keydown',e=>{K[e.key]=1;if(over&&(e.key===' '||e.key==='Enter'))reset();});addEventListener('keyup',e=>K[e.key]=0);
-        function loop(){
-          x.fillStyle='${bg}';x.fillRect(0,0,W,H);
-          if(!over){
-            if(K.ArrowLeft||K.a)px=Math.max(6,px-8);if(K.ArrowRight||K.d)px=Math.min(W-pw-6,px+8);
-            bx+=vx;by+=vy;
-            if(bx<8||bx>W-8)vx*=-1;if(by<8)vy*=-1;
-            if(by>H-42&&by<H-26&&bx>px&&bx<px+pw&&vy>0){vy*=-1;vx=((bx-(px+pw/2))/(pw/2))*6*${speed};}
-            if(by>H+10){lives--;if(lives<=0)over=true;else resetBall();}
-            let rem=0;
-            for(const b of bricks){
-              if(!b.alive)continue;rem++;
-              if(bx>b.x&&bx<b.x+b.w&&by+8>b.y&&by-8<b.y+b.h){b.alive=false;vy*=-1;score+=10;}
-            }
-            if(rem===0)initBricks();
-          }
-          for(const b of bricks){if(!b.alive)continue;x.fillStyle=b.color;x.fillRect(b.x,b.y,b.w,b.h);}
-          x.fillStyle='${c1}';x.fillRect(px,H-36,pw,12);
-          x.fillStyle='#fff';x.beginPath();x.arc(bx,by,8,0,6.283);x.fill();
-          x.font='700 16px system-ui';x.textAlign='left';x.fillText('SCORE '+score,14,28);
-          x.textAlign='right';x.fillText('LIVES '+'♥'.repeat(Math.max(0,lives)),W-14,28);
-          if(over){x.fillStyle='rgba(7,11,20,0.78)';x.fillRect(0,0,W,H);x.textAlign='center';x.fillStyle='${c2}';x.font='800 32px system-ui';x.fillText('GAME OVER',W/2,H/2-14);x.fillStyle='#fff';x.font='600 15px system-ui';x.fillText('Score: '+score+' • Tap or Space to Retry',W/2,H/2+18);}
-          requestAnimationFrame(loop);
-        }loop();
-      <\/script></body></html>`;
-    }
-
-    if (engine === 'snake') {
-      return baseHead + `<canvas id="c"></canvas><script>
-        const c=document.getElementById('c'),x=c.getContext('2d');
-        let W,H,sz=22,cols,rows,snake,dir,ndir,food,score=0,best=0,alive=true,acc=0,last=0;
-        function spawn(){food={x:Math.floor(Math.random()*cols),y:Math.floor(Math.random()*rows)};}
-        function reset(){
-          cols=Math.max(12,Math.floor(W/sz));rows=Math.max(12,Math.floor(H/sz));
-          const cx=Math.floor(cols/2),cy=Math.floor(rows/2);
-          snake=[{x:cx,y:cy},{x:cx-1,y:cy},{x:cx-2,y:cy}];dir={x:1,y:0};ndir={x:1,y:0};score=0;alive=true;spawn();
-        }
-        function rs(){W=c.width=innerWidth;H=c.height=innerHeight;reset();}
-        addEventListener('resize',rs);rs();
-        addEventListener('keydown',e=>{
-          if(!alive&&(e.key===' '||e.key==='Enter')){reset();return;}
-          if((e.key==='ArrowUp'||e.key==='w')&&dir.y!==1)ndir={x:0,y:-1};
-          if((e.key==='ArrowDown'||e.key==='s')&&dir.y!==-1)ndir={x:0,y:1};
-          if((e.key==='ArrowLeft'||e.key==='a')&&dir.x!==1)ndir={x:-1,y:0};
-          if((e.key==='ArrowRight'||e.key==='d')&&dir.x!==-1)ndir={x:1,y:0};
-        });
-        c.addEventListener('pointerdown',e=>{
-          if(!alive){reset();return;}
-          const h=snake[0],dx=e.clientX-(h.x*sz+sz/2),dy=e.clientY-(h.y*sz+sz/2);
-          if(Math.abs(dx)>Math.abs(dy)){if(dx>0&&dir.x!==-1)ndir={x:1,y:0};else if(dx<0&&dir.x!==1)ndir={x:-1,y:0};}
-          else{if(dy>0&&dir.y!==-1)ndir={x:0,y:1};else if(dy<0&&dir.y!==1)ndir={x:0,y:-1};}
-        });
-        function step(){
-          dir=ndir;const h={x:snake[0].x+dir.x,y:snake[0].y+dir.y};
-          if(h.x<0||h.y<0||h.x>=cols||h.y>=rows||snake.some(s=>s.x===h.x&&s.y===h.y)){alive=false;best=Math.max(best,score);return;}
-          snake.unshift(h);
-          if(h.x===food.x&&h.y===food.y){score+=10;spawn();}else snake.pop();
-        }
-        function loop(now){
-          const dt=Math.min(100,now-last);last=now;acc+=dt;
-          const iv=Math.max(55,115/${speed}-Math.floor(score/25)*3);
-          if(alive&&acc>=iv){acc=0;step();}
-          x.fillStyle='${bg}';x.fillRect(0,0,W,H);
-          x.fillStyle='${c2}';x.beginPath();x.arc(food.x*sz+sz/2,food.y*sz+sz/2,sz*0.4,0,6.283);x.fill();
-          snake.forEach((s,i)=>{x.fillStyle=i===0?'#fff':'${c1}';x.fillRect(s.x*sz+2,s.y*sz+2,sz-4,sz-4);});
-          x.fillStyle='#fff';x.font='700 16px system-ui';x.textAlign='left';x.fillText('SCORE '+score,14,26);
-          x.textAlign='right';x.fillStyle='#94a3b8';x.fillText('BEST '+best,W-14,26);
-          if(!alive){x.fillStyle='rgba(7,11,20,0.75)';x.fillRect(0,0,W,H);x.textAlign='center';x.fillStyle='${c1}';x.font='800 32px system-ui';x.fillText('GAME OVER',W/2,H/2-14);x.fillStyle='#fff';x.font='600 15px system-ui';x.fillText('Score: '+score+' • Arrow Keys / Tap to Retry',W/2,H/2+18);}
-          requestAnimationFrame(loop);
-        }requestAnimationFrame(loop);
-      <\/script></body></html>`;
-    }
-
-    if (engine === 'runner') {
-      return baseHead + `<canvas id="c"></canvas><script>
-        const c=document.getElementById('c'),x=c.getContext('2d');
-        let W,H,gy,py,vy,jumps,obs,score,best=0,alive,t;
-        function reset(){gy=H*0.76;py=gy-34;vy=0;jumps=0;obs=[];score=0;t=0;alive=true;}
-        function rs(){W=c.width=innerWidth;H=c.height=innerHeight;reset();}
-        addEventListener('resize',rs);rs();
-        function jump(){if(!alive){reset();return;}if(jumps<2){vy=-12.5;jumps++;}}
-        c.addEventListener('pointerdown',jump);
-        addEventListener('keydown',e=>{if(e.code==='Space'||e.key==='ArrowUp'||e.key==='w'){e.preventDefault();jump();}});
-        function loop(){
-          x.fillStyle='${bg}';x.fillRect(0,0,W,H);
-          x.strokeStyle='rgba(255,255,255,0.18)';x.lineWidth=2;x.beginPath();x.moveTo(0,gy);x.lineTo(W,gy);x.stroke();
-          if(alive){
-            t++;score=Math.floor(t/4);
-            vy+=0.62;py+=vy;if(py>=gy-34){py=gy-34;vy=0;jumps=0;}
-            if(t%Math.max(44,86-Math.floor(t/120))===0)obs.push({x:W+20,w:22+Math.random()*18,h:28+Math.random()*34});
-            const spd=(5.4+Math.min(5,t/400))*${speed};
-            for(let i=obs.length-1;i>=0;i--){
-              const o=obs[i];o.x-=spd;
-              x.fillStyle='${c2}';x.fillRect(o.x,gy-o.h,o.w,o.h);
-              if(o.x<96&&o.x+o.w>66&&py+34>gy-o.h){alive=false;best=Math.max(best,score);}
-              if(o.x<-50)obs.splice(i,1);
-            }
-          }
-          x.fillStyle='${c1}';x.fillRect(66,py,30,34);
-          x.fillStyle='#fff';x.font='700 18px system-ui';x.textAlign='left';x.fillText('DIST '+score+'m',16,32);
-          x.textAlign='right';x.fillStyle='#94a3b8';x.fillText('BEST '+best+'m',W-16,32);
-          if(!alive){x.fillStyle='rgba(7,11,20,0.75)';x.fillRect(0,0,W,H);x.textAlign='center';x.fillStyle='${c1}';x.font='800 32px system-ui';x.fillText('WIPEOUT!',W/2,H/2-14);x.fillStyle='#fff';x.font='600 15px system-ui';x.fillText('Tap or Space to Jump (Double Jump Enabled)',W/2,H/2+18);}
-          requestAnimationFrame(loop);
-        }loop();
-      <\/script></body></html>`;
-    }
-
-    if (engine === 'shooter') {
-      return baseHead + `<canvas id="c"></canvas><script>
-        const c=document.getElementById('c'),x=c.getContext('2d');
-        let W,H,px,py,bullets,enemies,score,best=0,alive,t;
-        function reset(){px=W/2;py=H-64;bullets=[];enemies=[];score=0;t=0;alive=true;}
-        function rs(){W=c.width=innerWidth;H=c.height=innerHeight;reset();}
-        addEventListener('resize',rs);rs();
-        c.addEventListener('pointermove',e=>{px=Math.max(20,Math.min(W-20,e.clientX));});
-        c.addEventListener('pointerdown',e=>{if(!alive)reset();else px=Math.max(20,Math.min(W-20,e.clientX));});
-        const K={};addEventListener('keydown',e=>{K[e.key]=1;if(!alive&&(e.key===' '||e.key==='Enter'))reset();});addEventListener('keyup',e=>K[e.key]=0);
-        function loop(){
-          x.fillStyle='rgba(7,11,20,0.36)';x.fillRect(0,0,W,H);
-          if(alive){
-            t++;if(K.ArrowLeft||K.a)px=Math.max(20,px-7);if(K.ArrowRight||K.d)px=Math.min(W-20,px+7);
-            if(t%10===0)bullets.push({x:px,y:py-18});
-            if(t%Math.max(16,38-Math.floor(t/180))===0)enemies.push({x:24+Math.random()*(W-48),y:-20,r:14+Math.random()*8,vy:(2.2+Math.min(4,t/360))*${speed}});
-            for(let i=bullets.length-1;i>=0;i--){
-              const b=bullets[i];b.y-=11;x.fillStyle='${c1}';x.fillRect(b.x-2,b.y,4,14);
-              if(b.y<-20)bullets.splice(i,1);
-            }
-            for(let i=enemies.length-1;i>=0;i--){
-              const e=enemies[i];e.y+=e.vy;
-              x.fillStyle='${c2}';x.beginPath();x.arc(e.x,e.y,e.r,0,6.283);x.fill();
-              let hit=false;
-              for(let j=bullets.length-1;j>=0;j--){
-                if(Math.hypot(e.x-bullets[j].x,e.y-bullets[j].y)<e.r+6){bullets.splice(j,1);enemies.splice(i,1);score+=10;hit=true;break;}
-              }
-              if(hit)continue;
-              if(Math.hypot(e.x-px,e.y-py)<e.r+16||e.y>H+10){alive=false;best=Math.max(best,score);}
-            }
-          }
-          x.fillStyle='${c1}';x.beginPath();x.moveTo(px,py-18);x.lineTo(px-16,py+14);x.lineTo(px+16,py+14);x.closePath();x.fill();
-          x.fillStyle='#fff';x.font='700 18px system-ui';x.textAlign='left';x.fillText('SCORE '+score,16,32);
-          x.textAlign='right';x.fillStyle='#94a3b8';x.fillText('BEST '+best,W-16,32);
-          if(!alive){x.fillStyle='rgba(7,11,20,0.78)';x.fillRect(0,0,W,H);x.textAlign='center';x.fillStyle='${c2}';x.font='800 32px system-ui';x.fillText('SHIP DESTROYED',W/2,H/2-14);x.fillStyle='#fff';x.font='600 15px system-ui';x.fillText('Score: '+score+' • Tap or Space to Retry',W/2,H/2+18);}
-          requestAnimationFrame(loop);
-        }loop();
-      <\/script></body></html>`;
-    }
-
-    if (engine === 'lanes') {
-      return baseHead + `<canvas id="c"></canvas><script>
-        const c=document.getElementById('c'),x=c.getContext('2d');
-        let W,H,lane=1,cars,score,best=0,alive,t;
-        function reset(){lane=1;cars=[];score=0;t=0;alive=true;}
-        function rs(){W=c.width=innerWidth;H=c.height=innerHeight;reset();}
-        addEventListener('resize',rs);rs();
-        function moveLane(d){if(!alive){reset();return;}lane=Math.max(0,Math.min(2,lane+d));}
-        addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='a')moveLane(-1);if(e.key==='ArrowRight'||e.key==='d')moveLane(1);if(!alive&&(e.key===' '||e.key==='Enter'))reset();});
-        c.addEventListener('pointerdown',e=>{if(!alive){reset();return;}const l=Math.floor((e.clientX/W)*3);lane=Math.max(0,Math.min(2,l));});
-        function loop(){
-          x.fillStyle='${bg}';x.fillRect(0,0,W,H);
-          const rw=Math.min(340,W*0.86),rx=(W-rw)/2,lw=rw/3;
-          x.fillStyle='rgba(255,255,255,0.04)';x.fillRect(rx,0,rw,H);
-          x.strokeStyle='rgba(255,255,255,0.16)';x.setLineDash([18,18]);
-          for(let i=1;i<3;i++){x.beginPath();x.moveTo(rx+i*lw,(t*8)%36-36);x.lineTo(rx+i*lw,H);x.stroke();}
-          x.setLineDash([]);
-          if(alive){
-            t++;score=Math.floor(t/4);
-            if(t%Math.max(22,46-Math.floor(t/180))===0)cars.push({lane:Math.floor(Math.random()*3),y:-60});
-            const spd=(5.5+Math.min(7,t/240))*${speed};
-            for(let i=cars.length-1;i>=0;i--){
-              const o=cars[i];o.y+=spd;
-              const cx=rx+o.lane*lw+lw/2;
-              x.fillStyle='${c2}';x.fillRect(cx-22,o.y,44,64);
-              if(o.lane===lane&&o.y+64>H-110&&o.y<H-46){alive=false;best=Math.max(best,score);}
-              if(o.y>H+70)cars.splice(i,1);
-            }
-          }
-          const px=rx+lane*lw+lw/2;
-          x.fillStyle='${c1}';x.fillRect(px-22,H-110,44,64);
-          x.fillStyle='#fff';x.font='700 18px system-ui';x.textAlign='left';x.fillText('SPEED '+score,16,32);
-          x.textAlign='right';x.fillStyle='#94a3b8';x.fillText('BEST '+best,W-16,32);
-          if(!alive){x.fillStyle='rgba(7,11,20,0.78)';x.fillRect(0,0,W,H);x.textAlign='center';x.fillStyle='${c2}';x.font='800 32px system-ui';x.fillText('CRASHED!',W/2,H/2-14);x.fillStyle='#fff';x.font='600 15px system-ui';x.fillText('Tap a Lane or Arrow Keys • Retry',W/2,H/2+18);}
-          requestAnimationFrame(loop);
-        }loop();
-      <\/script></body></html>`;
-    }
-
-    if (engine === 'flappy') {
-      return baseHead + `<canvas id="c"></canvas><script>
-        const c=document.getElementById('c'),x=c.getContext('2d');
-        let W,H,by,vy,pipes,score,best=0,alive,started,t;
-        function reset(){by=H/2;vy=0;pipes=[];score=0;t=0;alive=true;started=false;}
-        function rs(){W=c.width=innerWidth;H=c.height=innerHeight;reset();}
-        addEventListener('resize',rs);rs();
-        function flap(){if(!alive){reset();return;}started=true;vy=-8.2;}
-        c.addEventListener('pointerdown',flap);
-        addEventListener('keydown',e=>{if(e.code==='Space'||e.key==='ArrowUp'){e.preventDefault();flap();}});
-        function loop(){
-          x.fillStyle='${bg}';x.fillRect(0,0,W,H);
-          const bx=Math.min(140,W*0.28);
-          if(alive&&started){
-            t++;vy+=0.42;by+=vy;
-            if(t%92===0){const gap=Math.max(132,H*0.28),top=50+Math.random()*(H-gap-100);pipes.push({x:W+20,top,gap,passed:false});}
-            for(let i=pipes.length-1;i>=0;i--){
-              const p=pipes[i];p.x-=3.4*${speed};
-              x.fillStyle='${c2}';x.fillRect(p.x,0,54,p.top);x.fillRect(p.x,p.top+p.gap,54,H);
-              if(!p.passed&&p.x+54<bx){p.passed=true;score++;best=Math.max(best,score);}
-              if(bx+14>p.x&&bx-14<p.x+54&&(by-14<p.top||by+14>p.top+p.gap))alive=false;
-              if(p.x<-70)pipes.splice(i,1);
-            }
-            if(by<14||by>H-14)alive=false;
-          }
-          x.fillStyle='${c1}';x.beginPath();x.arc(bx,by,15,0,6.283);x.fill();
-          x.fillStyle='#fff';x.font='800 36px system-ui';x.textAlign='center';x.fillText(score,W/2,54);
-          if(!started&&alive){x.font='600 15px system-ui';x.fillStyle='#94a3b8';x.fillText('Tap or Press Space to Fly',W/2,H/2+48);}
-          if(!alive){x.fillStyle='rgba(7,11,20,0.75)';x.fillRect(0,0,W,H);x.fillStyle='${c1}';x.font='800 32px system-ui';x.fillText('GAME OVER',W/2,H/2-14);x.fillStyle='#fff';x.font='600 15px system-ui';x.fillText('Score: '+score+' • Best: '+best+' • Tap to Retry',W/2,H/2+18);}
-          requestAnimationFrame(loop);
-        }loop();
-      <\/script></body></html>`;
-    }
-
-    if (engine === 'pong') {
-      return baseHead + `<canvas id="c"></canvas><script>
-        const c=document.getElementById('c'),x=c.getContext('2d');
-        let W,H,py,ay,ph=92,bx,by,vx,vy,ps=0,as=0;
-        function serve(dir){bx=W/2;by=H/2;vx=dir*5.6*${speed};vy=(Math.random()*4-2);}
-        function rs(){W=c.width=innerWidth;H=c.height=innerHeight;py=H/2-ph/2;ay=H/2-ph/2;serve(1);}
-        addEventListener('resize',rs);rs();
-        c.addEventListener('pointermove',e=>{py=Math.max(8,Math.min(H-ph-8,e.clientY-ph/2));});
-        const K={};addEventListener('keydown',e=>K[e.key]=1);addEventListener('keyup',e=>K[e.key]=0);
-        function loop(){
-          x.fillStyle='${bg}';x.fillRect(0,0,W,H);
-          if(K.ArrowUp||K.w)py=Math.max(8,py-7);if(K.ArrowDown||K.s)py=Math.min(H-ph-8,py+7);
-          ay+=Math.max(-4.8,Math.min(4.8,(by-(ay+ph/2))*0.12));
-          bx+=vx;by+=vy;
-          if(by<8||by>H-8)vy*=-1;
-          if(bx<34&&bx>16&&by>py&&by<py+ph&&vx<0){vx*=-1.05;vy=((by-(py+ph/2))/(ph/2))*6;}
-          if(bx>W-34&&bx<W-16&&by>ay&&by<ay+ph&&vx>0){vx*=-1.05;vy=((by-(ay+ph/2))/(ph/2))*6;}
-          if(bx<0){as++;serve(1);}if(bx>W){ps++;serve(-1);}
-          x.strokeStyle='rgba(255,255,255,0.12)';x.setLineDash([10,10]);x.beginPath();x.moveTo(W/2,0);x.lineTo(W/2,H);x.stroke();x.setLineDash([]);
-          x.fillStyle='${c1}';x.fillRect(18,py,12,ph);
-          x.fillStyle='${c2}';x.fillRect(W-30,ay,12,ph);
-          x.fillStyle='#fff';x.beginPath();x.arc(bx,by,8,0,6.283);x.fill();
-          x.font='800 32px system-ui';x.textAlign='center';x.fillText(ps+'   :   '+as,W/2,44);
-          requestAnimationFrame(loop);
-        }loop();
-      <\/script></body></html>`;
-    }
-
-    if (engine === 'rhythm') {
-      return baseHead + `<canvas id="c"></canvas><script>
-        const c=document.getElementById('c'),x=c.getContext('2d');
-        const keys=['d','f','j','k'],cols=['${c1}','${c2}','#fbbf24','#34d399'];
-        let W,H,notes=[],score=0,combo=0,t=0,flashes=[0,0,0,0];
-        function rs(){W=c.width=innerWidth;H=c.height=innerHeight;}
-        addEventListener('resize',rs);rs();
-        function hitLane(l){
-          flashes[l]=1;const ty=H-72;
-          for(let i=0;i<notes.length;i++){
-            if(notes[i].l===l&&Math.abs(notes[i].y-ty)<46){notes.splice(i,1);combo++;score+=10+combo*2;return;}
-          }
-          combo=0;
-        }
-        addEventListener('keydown',e=>{const i=keys.indexOf(e.key.toLowerCase());if(i>=0)hitLane(i);});
-        c.addEventListener('pointerdown',e=>{const rw=Math.min(360,W*0.9),rx=(W-rw)/2;const i=Math.floor(((e.clientX-rx)/rw)*4);if(i>=0&&i<4)hitLane(i);});
-        function loop(){
-          x.fillStyle='${bg}';x.fillRect(0,0,W,H);
-          const rw=Math.min(360,W*0.9),rx=(W-rw)/2,lw=rw/4,ty=H-72;
-          t++;if(t%Math.max(16,28-Math.floor(score/300))===0)notes.push({l:Math.floor(Math.random()*4),y:-20});
-          for(let i=0;i<4;i++){
-            x.fillStyle=flashes[i]>0?'rgba(255,255,255,0.14)':'rgba(255,255,255,0.03)';
-            x.fillRect(rx+i*lw+3,0,lw-6,H);
-            flashes[i]=Math.max(0,flashes[i]-0.1);
-            x.strokeStyle=cols[i];x.lineWidth=3;x.beginPath();x.arc(rx+i*lw+lw/2,ty,22,0,6.283);x.stroke();
-            x.fillStyle='#94a3b8';x.font='700 13px system-ui';x.textAlign='center';x.fillText(keys[i].toUpperCase(),rx+i*lw+lw/2,ty+42);
-          }
-          for(let i=notes.length-1;i>=0;i--){
-            const n=notes[i];n.y+=4.8*${speed};
-            x.fillStyle=cols[n.l];x.beginPath();x.arc(rx+n.l*lw+lw/2,n.y,18,0,6.283);x.fill();
-            if(n.y>H+20){notes.splice(i,1);combo=0;}
-          }
-          x.fillStyle='#fff';x.font='800 20px system-ui';x.textAlign='left';x.fillText('SCORE '+score,16,32);
-          x.textAlign='right';x.fillStyle='${c1}';x.fillText(combo+'x COMBO',W-16,32);
-          requestAnimationFrame(loop);
-        }loop();
-      <\/script></body></html>`;
-    }
-
-    if (engine === 'arena') {
-      return baseHead + `<canvas id="c"></canvas><script>
-        const c=document.getElementById('c'),x=c.getContext('2d');
-        let W,H,px,py,enemies,bullets,score,best=0,alive,t,mx,my;
-        function reset(){px=W/2;py=H/2;mx=W/2;my=H/2-100;enemies=[];bullets=[];score=0;t=0;alive=true;}
-        function rs(){W=c.width=innerWidth;H=c.height=innerHeight;reset();}
-        addEventListener('resize',rs);rs();
-        const K={};addEventListener('keydown',e=>{K[e.key.toLowerCase()]=1;if(!alive&&(e.key===' '||e.key==='Enter'))reset();});addEventListener('keyup',e=>K[e.key.toLowerCase()]=0);
-        c.addEventListener('pointermove',e=>{mx=e.clientX;my=e.clientY;});
-        c.addEventListener('pointerdown',e=>{if(!alive)reset();else{mx=e.clientX;my=e.clientY;}});
-        function loop(){
-          x.fillStyle='rgba(7,11,20,0.34)';x.fillRect(0,0,W,H);
-          if(alive){
-            t++;
-            if(K.w||K.arrowup)py=Math.max(16,py-4.5);if(K.s||K.arrowdown)py=Math.min(H-16,py+4.5);
-            if(K.a||K.arrowleft)px=Math.max(16,px-4.5);if(K.d||K.arrowright)px=Math.min(W-16,px+4.5);
-            if(t%14===0){const ang=Math.atan2(my-py,mx-px);bullets.push({x:px,y:py,vx:Math.cos(ang)*9,vy:Math.sin(ang)*9});}
-            if(t%Math.max(18,48-Math.floor(t/200))===0){
-              const side=Math.floor(Math.random()*4);
-              const ex=side===0?0:side===1?W:Math.random()*W, ey=side===2?0:side===3?H:Math.random()*H;
-              enemies.push({x:ex,y:ey,r:13});
-            }
-            for(let i=bullets.length-1;i>=0;i--){
-              const b=bullets[i];b.x+=b.vx;b.y+=b.vy;x.fillStyle='${c1}';x.beginPath();x.arc(b.x,b.y,4,0,6.283);x.fill();
-              if(b.x<0||b.x>W||b.y<0||b.y>H)bullets.splice(i,1);
-            }
-            for(let i=enemies.length-1;i>=0;i--){
-              const e=enemies[i],a=Math.atan2(py-e.y,px-e.x);e.x+=Math.cos(a)*2.1*${speed};e.y+=Math.sin(a)*2.1*${speed};
-              x.fillStyle='${c2}';x.beginPath();x.arc(e.x,e.y,e.r,0,6.283);x.fill();
-              let dead=false;
-              for(let j=bullets.length-1;j>=0;j--){if(Math.hypot(e.x-bullets[j].x,e.y-bullets[j].y)<e.r+5){bullets.splice(j,1);enemies.splice(i,1);score+=10;dead=true;break;}}
-              if(dead)continue;
-              if(Math.hypot(e.x-px,e.y-py)<e.r+14){alive=false;best=Math.max(best,score);}
-            }
-          }
-          x.fillStyle='${c1}';x.beginPath();x.arc(px,py,14,0,6.283);x.fill();
-          x.fillStyle='#fff';x.font='700 18px system-ui';x.textAlign='left';x.fillText('SCORE '+score,16,32);
-          x.textAlign='right';x.fillStyle='#94a3b8';x.fillText('WASD Move • Mouse Aim',W-16,32);
-          if(!alive){x.fillStyle='rgba(7,11,20,0.78)';x.fillRect(0,0,W,H);x.textAlign='center';x.fillStyle='${c2}';x.font='800 32px system-ui';x.fillText('DEFEATED',W/2,H/2-14);x.fillStyle='#fff';x.font='600 15px system-ui';x.fillText('Score: '+score+' • Best: '+best+' • Tap to Retry',W/2,H/2+18);}
-          requestAnimationFrame(loop);
-        }loop();
-      <\/script></body></html>`;
-    }
-
-    if (engine === 'catcher') {
-      return baseHead + `<canvas id="c"></canvas><script>
-        const c=document.getElementById('c'),x=c.getContext('2d');
-        let W,H,px,pw=96,items,score,lives,over,t;
-        function reset(){px=W/2-pw/2;items=[];score=0;lives=3;over=false;t=0;}
-        function rs(){W=c.width=innerWidth;H=c.height=innerHeight;reset();}
-        addEventListener('resize',rs);rs();
-        c.addEventListener('pointermove',e=>px=Math.max(6,Math.min(W-pw-6,e.clientX-pw/2)));
-        c.addEventListener('pointerdown',e=>{if(over)reset();else px=Math.max(6,Math.min(W-pw-6,e.clientX-pw/2));});
-        function loop(){
-          x.fillStyle='${bg}';x.fillRect(0,0,W,H);
-          if(!over){
-            t++;if(t%28===0)items.push({x:20+Math.random()*(W-40),y:-18,bad:Math.random()<0.28,vy:(3.2+Math.random()*2.4)*${speed}});
-            for(let i=items.length-1;i>=0;i--){
-              const it=items[i];it.y+=it.vy;
-              x.fillStyle=it.bad?'${c2}':'${c1}';x.beginPath();x.arc(it.x,it.y,12,0,6.283);x.fill();
-              if(it.y>H-44&&it.y<H-16&&it.x>px&&it.x<px+pw){
-                if(it.bad){lives--;if(lives<=0)over=true;}else score+=10;
-                items.splice(i,1);continue;
-              }
-              if(it.y>H+20)items.splice(i,1);
-            }
-          }
-          x.fillStyle='${c1}';x.fillRect(px,H-36,pw,14);
-          x.fillStyle='#fff';x.font='700 18px system-ui';x.textAlign='left';x.fillText('SCORE '+score,16,32);
-          x.textAlign='right';x.fillText('♥'.repeat(Math.max(0,lives)),W-16,32);
-          if(over){x.fillStyle='rgba(7,11,20,0.78)';x.fillRect(0,0,W,H);x.textAlign='center';x.fillStyle='${c2}';x.font='800 32px system-ui';x.fillText('GAME OVER',W/2,H/2-14);x.fillStyle='#fff';x.font='600 15px system-ui';x.fillText('Score: '+score+' • Tap to Retry',W/2,H/2+18);}
-          requestAnimationFrame(loop);
-        }loop();
-      <\/script></body></html>`;
-    }
-
-    if (engine === '2048') {
-      return baseHead + `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:12px;padding:12px;">
-        <div style="display:flex;justify-content:space-between;width:min(330px,92vw);font-weight:800;"><span>${escapeHtml(title)}</span><span id="sc" style="color:${c1}">Score: 0</span></div>
-        <div id="g" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:min(330px,92vw);aspect-ratio:1;background:rgba(255,255,255,0.06);padding:8px;border-radius:12px;"></div>
-        <div style="font-size:12px;color:#94a3b8;">Arrow Keys / WASD to Merge Tiles &bull; <a href="#" id="rst" style="color:${c1};text-decoration:none;font-weight:700;">Restart</a></div>
-      </div><script>
-        let b,sc=0;const g=document.getElementById('g'),scEl=document.getElementById('sc');
-        function add(){const e=[];for(let i=0;i<16;i++)if(!b[i])e.push(i);if(e.length)b[e[Math.floor(Math.random()*e.length)]]=Math.random()<0.9?2:4;}
-        function draw(){
-          g.innerHTML='';scEl.textContent='Score: '+sc;
-          b.forEach(v=>{
-            const d=document.createElement('div');
-            d.style.cssText='display:grid;place-items:center;border-radius:8px;font-weight:800;font-size:22px;background:'+(v?'${c1}':'rgba(255,255,255,0.06)')+';opacity:'+(v?Math.min(1,0.35+Math.log2(v)*0.1):1)+';color:'+(v?'#070b14':'transparent');
-            d.textContent=v||'';g.appendChild(d);
-          });
-        }
-        function slide(row){
-          let a=row.filter(Boolean);
-          for(let i=0;i<a.length-1;i++)if(a[i]===a[i+1]){a[i]*=2;sc+=a[i];a.splice(i+1,1);}
-          while(a.length<4)a.push(0);return a;
-        }
-        function move(dir){
-          const prev=b.join(',');
-          for(let i=0;i<4;i++){
-            let r=[];
-            for(let j=0;j<4;j++)r.push(dir==='L'?b[i*4+j]:dir==='R'?b[i*4+(3-j)]:dir==='U'?b[j*4+i]:b[(3-j)*4+i]);
-            r=slide(r);
-            for(let j=0;j<4;j++){if(dir==='L')b[i*4+j]=r[j];else if(dir==='R')b[i*4+(3-j)]=r[j];else if(dir==='U')b[j*4+i]=r[j];else b[(3-j)*4+i]=r[j];}
-          }
-          if(b.join(',')!==prev){add();draw();}
-        }
-        function reset(){b=Array(16).fill(0);sc=0;add();add();draw();}
-        document.getElementById('rst').onclick=e=>{e.preventDefault();reset();};
-        addEventListener('keydown',e=>{
-          if(e.key==='ArrowLeft'||e.key==='a')move('L');if(e.key==='ArrowRight'||e.key==='d')move('R');
-          if(e.key==='ArrowUp'||e.key==='w')move('U');if(e.key==='ArrowDown'||e.key==='s')move('D');
-        });
-        reset();
-      <\/script></body></html>`;
-    }
-
-    if (engine === 'memory') {
-      return baseHead + `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:14px;padding:12px;">
-        <div id="st" style="font-weight:800;font-size:18px;color:${c1}">Level 1 — Watch!</div>
-        <div id="g" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:min(280px,84vw);aspect-ratio:1;"></div>
-        <button id="go" style="padding:8px 18px;border:none;border-radius:8px;background:${c1};color:#070b14;font-weight:800;cursor:pointer;">Start / Restart</button>
-      </div><script>
-        const g=document.getElementById('g'),st=document.getElementById('st'),cells=[];
-        let seq=[],idx=0,busy=true;
-        for(let i=0;i<9;i++){
-          const d=document.createElement('button');
-          d.style.cssText='border:1px solid rgba(255,255,255,0.16);border-radius:10px;background:rgba(255,255,255,0.06);cursor:pointer;transition:transform .1s,background .12s;';
-          d.onclick=()=>pick(i);g.appendChild(d);cells.push(d);
-        }
-        function flash(i,col){cells[i].style.background=col||'${c1}';setTimeout(()=>cells[i].style.background='rgba(255,255,255,0.06)',320);}
-        function playSeq(){
-          busy=true;st.textContent='Level '+seq.length+' — Watch!';
-          seq.forEach((n,k)=>setTimeout(()=>flash(n,'${c1}'),420*(k+1)));
-          setTimeout(()=>{busy=false;idx=0;st.textContent='Your Turn!';},420*(seq.length+1)+120);
-        }
-        function pick(i){
-          if(busy)return;flash(i,'${c1}');
-          if(i!==seq[idx]){busy=true;flash(i,'${c2}');st.textContent='Missed! Reached Level '+seq.length;return;}
-          idx++;if(idx>=seq.length){seq.push(Math.floor(Math.random()*9));setTimeout(playSeq,450);}
-        }
-        function start(){seq=[Math.floor(Math.random()*9)];playSeq();}
-        document.getElementById('go').onclick=start;start();
-      <\/script></body></html>`;
-    }
-
-    if (engine === 'cardmatch') {
-      return baseHead + `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:12px;padding:12px;">
-        <div style="display:flex;justify-content:space-between;width:min(320px,90vw);font-weight:800;"><span>${escapeHtml(title)}</span><span id="mv" style="color:${c1}">Moves: 0</span></div>
-        <div id="g" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;width:min(320px,90vw);aspect-ratio:1;"></div>
-        <button id="rst" style="padding:7px 16px;border:none;border-radius:8px;background:${c1};color:#070b14;font-weight:800;cursor:pointer;">New Shuffle</button>
-      </div><script>
-        const icons=['⚡','🚀','💎','🔥','🎮','🌟','👾','🎯'],g=document.getElementById('g'),mvEl=document.getElementById('mv');
-        let deck,open,matched,moves,lock;
-        function reset(){
-          deck=[...icons,...icons].sort(()=>Math.random()-0.5);open=[];matched=new Set();moves=0;lock=false;draw();
-        }
-        function draw(){
-          g.innerHTML='';mvEl.textContent=matched.size===16?'Solved in '+moves+' moves!':'Moves: '+moves;
-          deck.forEach((ic,i)=>{
-            const up=open.includes(i)||matched.has(i);
-            const b=document.createElement('button');
-            b.style.cssText='border:1px solid rgba(255,255,255,0.16);border-radius:10px;font-size:24px;cursor:pointer;background:'+(matched.has(i)?'rgba(52,211,153,0.22)':up?'${c1}':'rgba(255,255,255,0.08)')+';color:#fff;';
-            b.textContent=up?ic:'?';
-            b.onclick=()=>{
-              if(lock||up)return;open.push(i);draw();
-              if(open.length===2){
-                moves++;const[a,b2]=open;
-                if(deck[a]===deck[b2]){matched.add(a);matched.add(b2);open=[];draw();}
-                else{lock=true;setTimeout(()=>{open=[];lock=false;draw();},550);}
-              }
-            };
-            g.appendChild(b);
-          });
-        }
-        document.getElementById('rst').onclick=reset;reset();
-      <\/script></body></html>`;
-    }
-
-    if (engine === 'clicker') {
-      return baseHead + `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:14px;padding:16px;text-align:center;">
-        <div style="font-size:13px;color:#94a3b8;font-weight:700;text-transform:uppercase;">${escapeHtml(title)}</div>
-        <div id="cnt" style="font-size:42px;font-weight:900;color:${c1};">0</div>
-        <div id="rate" style="font-size:13px;color:#94a3b8;">+1 / click &bull; +0 / sec</div>
-        <button id="tap" style="width:136px;height:136px;border-radius:50%;border:3px solid ${c1};background:radial-gradient(circle,${c1},${c2});color:#fff;font-size:24px;font-weight:900;cursor:pointer;box-shadow:0 0 30px ${c1}55;transition:transform .08s;">TAP!</button>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
-          <button id="u1" style="padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.08);color:#fff;font-weight:700;cursor:pointer;">+1 Click (15)</button>
-          <button id="u2" style="padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.08);color:#fff;font-weight:700;cursor:pointer;">+2 Auto/s (35)</button>
-        </div>
-      </div><script>
-        let gold=0,pc=1,ps=0,c1=15,c2=35;
-        const cnt=document.getElementById('cnt'),rate=document.getElementById('rate'),u1=document.getElementById('u1'),u2=document.getElementById('u2'),tap=document.getElementById('tap');
-        function ui(){cnt.textContent=Math.floor(gold);rate.textContent='+'+pc+' / click • +'+ps+' / sec';u1.textContent='+1 Click ('+c1+')';u2.textContent='+2 Auto/s ('+c2+')';}
-        tap.onclick=()=>{gold+=pc;tap.style.transform='scale(0.93)';setTimeout(()=>tap.style.transform='scale(1)',70);ui();};
-        u1.onclick=()=>{if(gold>=c1){gold-=c1;pc++;c1=Math.round(c1*1.6);ui();}};
-        u2.onclick=()=>{if(gold>=c2){gold-=c2;ps+=2;c2=Math.round(c2*1.7);ui();}};
-        setInterval(()=>{if(ps>0){gold+=ps/10;ui();}},100);ui();
-      <\/script></body></html>`;
-    }
-
-    if (engine === 'whack') {
-      return baseHead + `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:12px;padding:12px;">
-        <div style="display:flex;justify-content:space-between;width:min(300px,88vw);font-weight:800;"><span id="sc" style="color:${c1}">Score: 0</span><span id="tm" style="color:${c2}">20s</span></div>
-        <div id="g" style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:min(300px,88vw);aspect-ratio:1;"></div>
-        <button id="go" style="padding:8px 18px;border:none;border-radius:8px;background:${c1};color:#070b14;font-weight:800;cursor:pointer;">Start / Restart</button>
-      </div><script>
-        const g=document.getElementById('g'),scEl=document.getElementById('sc'),tmEl=document.getElementById('tm'),cells=[];
-        let score=0,time=20,active=-1,iv1,iv2;
-        for(let i=0;i<9;i++){
-          const b=document.createElement('button');
-          b.style.cssText='border:1px solid rgba(255,255,255,0.16);border-radius:12px;background:rgba(255,255,255,0.06);font-size:28px;cursor:pointer;';
-          b.onclick=()=>{if(i===active&&time>0){score++;scEl.textContent='Score: '+score;b.style.background='rgba(255,255,255,0.06)';b.textContent='';active=-1;}};
-          g.appendChild(b);cells.push(b);
-        }
-        function pop(){
-          cells.forEach(c=>{c.style.background='rgba(255,255,255,0.06)';c.textContent='';});
-          if(time<=0)return;
-          active=Math.floor(Math.random()*9);cells[active].style.background='${c1}';cells[active].textContent='⚡';
-        }
-        function start(){
-          clearInterval(iv1);clearInterval(iv2);score=0;time=20;scEl.textContent='Score: 0';tmEl.textContent='20s';
-          pop();iv1=setInterval(pop,Math.max(480,720/${speed}));
-          iv2=setInterval(()=>{time--;tmEl.textContent=time>0?time+'s':'Done!';if(time<=0){clearInterval(iv1);clearInterval(iv2);pop();}},1000);
-        }
-        document.getElementById('go').onclick=start;start();
-      <\/script></body></html>`;
-    }
-
-    if (engine === 'ttt') {
-      return baseHead + `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:12px;padding:12px;">
-        <div id="st" style="font-weight:800;font-size:18px;color:${c1}">Your Turn (X)</div>
-        <div id="g" style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:min(270px,82vw);aspect-ratio:1;"></div>
-        <button id="rst" style="padding:8px 18px;border:none;border-radius:8px;background:${c1};color:#070b14;font-weight:800;cursor:pointer;">New Round</button>
-      </div><script>
-        const g=document.getElementById('g'),st=document.getElementById('st'),wins=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
-        let b,over;
-        function check(p){return wins.some(w=>w.every(i=>b[i]===p));}
-        function ai(){
-          const emp=b.map((v,i)=>v?null:i).filter(v=>v!==null);if(!emp.length)return;
-          for(const p of ['O','X'])for(const i of emp){b[i]=p;if(check(p)){b[i]='O';return;}b[i]='';}
-          b[emp.includes(4)?4:emp[Math.floor(Math.random()*emp.length)]]='O';
-        }
-        function draw(){
-          g.innerHTML='';
-          b.forEach((v,i)=>{
-            const btn=document.createElement('button');
-            btn.style.cssText='border:1px solid rgba(255,255,255,0.18);border-radius:10px;background:rgba(255,255,255,0.06);font-size:34px;font-weight:900;cursor:pointer;color:'+(v==='X'?'${c1}':'${c2}');
-            btn.textContent=v;
-            btn.onclick=()=>{
-              if(over||b[i])return;b[i]='X';
-              if(check('X')){over=true;st.textContent='You Win!';draw();return;}
-              if(!b.includes('')){over=true;st.textContent='Draw!';draw();return;}
-              ai();
-              if(check('O')){over=true;st.textContent='Bot Wins!';}
-              else if(!b.includes('')){over=true;st.textContent='Draw!';}
-              draw();
-            };
-            g.appendChild(btn);
-          });
-        }
-        function reset(){b=Array(9).fill('');over=false;st.textContent='Your Turn (X)';draw();}
-        document.getElementById('rst').onclick=reset;reset();
-      <\/script></body></html>`;
-    }
-
-    if (engine === 'mathblitz') {
-      return baseHead + `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;gap:14px;padding:16px;text-align:center;">
-        <div id="sc" style="font-weight:800;color:${c1};font-size:15px;">Streak: 0 &bull; Best: 0</div>
-        <div id="q" style="font-size:38px;font-weight:900;">3 + 4 = ?</div>
-        <div id="opts" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;width:min(280px,86vw);"></div>
-      </div><script>
-        let streak=0,best=0,ans=0;const sc=document.getElementById('sc'),q=document.getElementById('q'),opts=document.getElementById('opts');
-        function next(){
-          const a=2+Math.floor(Math.random()*14),b=2+Math.floor(Math.random()*12),op=Math.random()>0.4?'+':'×';
-          ans=op==='+'?a+b:a*b;q.textContent=a+' '+op+' '+b+' = ?';
-          const set=new Set([ans]);while(set.size<4)set.add(Math.max(1,ans+Math.floor(Math.random()*15)-7));
-          opts.innerHTML='';
-          Array.from(set).sort(()=>Math.random()-0.5).forEach(v=>{
-            const bt=document.createElement('button');
-            bt.style.cssText='padding:14px;border-radius:10px;border:1px solid rgba(255,255,255,0.18);background:rgba(255,255,255,0.08);color:#fff;font-size:20px;font-weight:800;cursor:pointer;';
-            bt.textContent=v;
-            bt.onclick=()=>{if(v===ans){streak++;best=Math.max(best,streak);}else streak=0;sc.textContent='Streak: '+streak+' • Best: '+best;next();};
-            opts.appendChild(bt);
-          });
-        }next();
-      <\/script></body></html>`;
-    }
-
-    if (engine === 'stack') {
-      return BUILTIN_MINIGAMES[1].html;
-    }
-    if (engine === 'reflex') {
-      return BUILTIN_MINIGAMES[2].html;
-    }
-    return BUILTIN_MINIGAMES[3].html; // targets fallback
-  }
-
-  const HOUR = 3600 * 1000;
-  const DAY = 24 * HOUR;
-  const NOW = Date.now();
-
-  const SHOWCASE_CHANNELS = [
-    { uid: 'ai_ch_neonpulse',    username: 'NeonPulse Labs',      avatarColor: '#0ea5e9', subscriberCount: 184, bio: 'Fast-paced neon reflex, rhythm, and arcade prototypes built for instant browser play.', bannerBg: 'linear-gradient(135deg,#0c2847,#16103b 60%,#3b0d38)' },
-    { uid: 'ai_ch_pixelforge',   username: 'PixelForge Studio',   avatarColor: '#8b5cf6', subscriberCount: 241, bio: 'Retro-inspired pixel challenges, endless runners, and classic arcade remixes.',          bannerBg: 'linear-gradient(135deg,#1f1147,#0d1b38 60%,#0c2e2b)' },
-    { uid: 'ai_ch_astrobyte',    username: 'AstroByte Games',     avatarColor: '#6366f1', subscriberCount: 162, bio: 'Deep-space shooters, warp tunnels, and zero-gravity survival runs.',                     bannerBg: 'linear-gradient(135deg,#0b1033,#1b1147 60%,#0a243d)' },
-    { uid: 'ai_ch_brainspark',   username: 'BrainSpark Puzzles',  avatarColor: '#14b8a6', subscriberCount: 129, bio: 'Clean logic puzzles, memory matrices, and quick brain teasers.',                          bannerBg: 'linear-gradient(135deg,#0a2b29,#0f203b 60%,#1c1642)' },
-    { uid: 'ai_ch_turbodrift',   username: 'TurboDrift Studio',   avatarColor: '#f97316', subscriberCount: 207, bio: 'High-speed lane racers, nitro runners, and quick reflex tracks.',                        bannerBg: 'linear-gradient(135deg,#38170b,#291021 60%,#0f1c36)' },
-    { uid: 'ai_ch_emeraldquest', username: 'EmeraldQuest Dev',    avatarColor: '#10b981', subscriberCount: 193, bio: 'Mini survival arenas, idle dungeon clickers, and forest dashes.',                        bannerBg: 'linear-gradient(135deg,#092b1e,#102638 60%,#1d1338)' },
-    { uid: 'ai_ch_crimsonblade', username: 'CrimsonBlade Works',  avatarColor: '#f43f5e', subscriberCount: 276, bio: 'Bullet-hell waves, target blitzes, and intense survival arenas.',                        bannerBg: 'linear-gradient(135deg,#380d18,#260e2e 60%,#121329)' },
-    { uid: 'ai_ch_chillcraft',   username: 'ChillCraft Co.',      avatarColor: '#38bdf8', subscriberCount: 148, bio: 'Satisfying tower stackers, star catchers, and cozy 1-minute games.',                     bannerBg: 'linear-gradient(135deg,#0d2740,#182042 60%,#0d2e29)' },
-    { uid: 'ai_ch_glitchcat',    username: 'GlitchCat Arcade',    avatarColor: '#ec4899', subscriberCount: 215, bio: 'Chaotic synthwave micro-games and high-score chasers.',                                  bannerBg: 'linear-gradient(135deg,#380f2e,#1e1142 60%,#0b2538)' },
-    { uid: 'ai_ch_tacticcore',   username: 'TacticCore Studio',   avatarColor: '#f59e0b', subscriberCount: 118, bio: 'Board classics, quick math streaks, and smart bot duels.',                               bannerBg: 'linear-gradient(135deg,#33220a,#1a173b 60%,#0f2233)' },
-    { uid: 'ai_ch_vortexplay',   username: 'VortexPlay',          avatarColor: '#a855f7', subscriberCount: 174, bio: 'Arcade air hockey, beat droppers, and physics reflex games.',                            bannerBg: 'linear-gradient(135deg,#281147,#121c3d 60%,#2e1028)' },
-    { uid: 'ai_ch_zerolag',      username: 'ZeroLag Micro',       avatarColor: '#22c55e', subscriberCount: 156, bio: 'Instant-load 1-level minigames crafted for zero lag and pure fun.',                      bannerBg: 'linear-gradient(135deg,#0c2e19,#0d2338 60%,#1d1736)' }
-  ];
-
-  const SHOWCASE_CHANNEL_MAP = new Map(SHOWCASE_CHANNELS.map(c => [c.uid, c]));
-
-  const SHOWCASE_RAW_GAMES = [
-    // NeonPulse Labs
-    { id: 'ai_g_01', ch: 'ai_ch_neonpulse', title: 'Hyper Dodge',         cats: ['Arcade','Action'],         eng: 'dodge',     c1: '#38bdf8', c2: '#ec4899', speed: 1.1, plays: 412, likes: 68,  ago: 3*HOUR, mini: true,  desc: 'Move with mouse, touch, or A/D to weave through neon plasma orbs.' },
-    { id: 'ai_g_02', ch: 'ai_ch_neonpulse', title: 'Prism Breaker',       cats: ['Arcade','Retro'],          eng: 'breaker',   c1: '#38bdf8', c2: '#a78bfa', speed: 1.0, plays: 289, likes: 49,  ago: 1*DAY,  mini: false, desc: 'Classic brick breaker with neon glow. Move paddle with mouse or Arrow keys.' },
-    { id: 'ai_g_03', ch: 'ai_ch_neonpulse', title: 'Pulse Wave Rhythm',   cats: ['Music & Rhythm','Arcade'], eng: 'rhythm',    c1: '#38bdf8', c2: '#f472b6', speed: 1.0, plays: 356, likes: 74,  ago: 2*DAY,  mini: true,  desc: 'Hit D, F, J, K (or tap lanes) as the neon beats cross the ring.' },
-    // PixelForge Studio
-    { id: 'ai_g_04', ch: 'ai_ch_pixelforge', title: 'Cyber Snake 2099',   cats: ['Retro','Arcade'],          eng: 'snake',     c1: '#a78bfa', c2: '#34d399', speed: 1.0, plays: 528, likes: 91,  ago: 5*HOUR, mini: false, desc: 'Collect energy orbs and grow without hitting the walls. Arrow keys, WASD, or tap.' },
-    { id: 'ai_g_05', ch: 'ai_ch_pixelforge', title: 'Bit Jumper',         cats: ['Platformer','Endless Runner'], eng: 'runner', c1: '#a78bfa', c2: '#fbbf24', speed: 1.0, plays: 344, likes: 58,  ago: 1*DAY+4*HOUR, mini: true, desc: 'Press Space, Up, or tap to jump and double-jump over neon barriers.' },
-    { id: 'ai_g_06', ch: 'ai_ch_pixelforge', title: 'Pixel Pong Turbo',   cats: ['Sports','Retro'],          eng: 'pong',      c1: '#a78bfa', c2: '#38bdf8', speed: 1.05, plays: 261, likes: 42, ago: 3*DAY,  mini: false, desc: 'Outscore the arcade bot in fast-paced neon Pong. Mouse or W/S keys.' },
-    // AstroByte Games
-    { id: 'ai_g_07', ch: 'ai_ch_astrobyte', title: 'Starlight Blaster',   cats: ['Space','Shooter'],         eng: 'shooter',   c1: '#818cf8', c2: '#f43f5e', speed: 1.0, plays: 479, likes: 83,  ago: 7*HOUR, mini: true,  desc: 'Auto-fire starfighter! Move with mouse or Arrow keys to clear incoming waves.' },
-    { id: 'ai_g_08', ch: 'ai_ch_astrobyte', title: 'Meteor Drift',        cats: ['Space','Survival'],        eng: 'dodge',     c1: '#818cf8', c2: '#f59e0b', speed: 1.0, plays: 233, likes: 39,  ago: 2*DAY,  mini: false, desc: 'Pilot your probe through a dense asteroid belt for as long as possible.' },
-    { id: 'ai_g_09', ch: 'ai_ch_astrobyte', title: 'Warp Tunnel 3000',    cats: ['Space','Racing'],          eng: 'lanes',     c1: '#38bdf8', c2: '#c084fc', speed: 1.15, plays: 318, likes: 55, ago: 4*DAY,  mini: true,  desc: 'Switch between 3 hyperlanes using Left/Right or tapping a lane.' },
-    // BrainSpark Puzzles
-    { id: 'ai_g_10', ch: 'ai_ch_brainspark', title: 'Neon 2048',          cats: ['Puzzle','Strategy'],       eng: '2048',      c1: '#2dd4bf', c2: '#38bdf8', speed: 1.0, plays: 392, likes: 66,  ago: 9*HOUR, mini: false, desc: 'Slide tiles with Arrow keys or WASD to merge matching numbers up to 2048.' },
-    { id: 'ai_g_11', ch: 'ai_ch_brainspark', title: 'Memory Matrix',      cats: ['Puzzle','Educational'],    eng: 'memory',    c1: '#2dd4bf', c2: '#f43f5e', speed: 1.0, plays: 215, likes: 37,  ago: 2*DAY,  mini: true,  desc: 'Watch the glowing tile sequence and repeat it back to climb levels.' },
-    { id: 'ai_g_12', ch: 'ai_ch_brainspark', title: 'Flip Match',         cats: ['Puzzle','Board & Card'],   eng: 'cardmatch', c1: '#2dd4bf', c2: '#a78bfa', speed: 1.0, plays: 198, likes: 34,  ago: 5*DAY,  mini: false, desc: 'Match all 8 pairs of arcade icons in as few moves as possible.' },
-    // TurboDrift Studio
-    { id: 'ai_g_13', ch: 'ai_ch_turbodrift', title: 'Midnight Highway',   cats: ['Racing','Driving'],        eng: 'lanes',     c1: '#fb923c', c2: '#ef4444', speed: 1.1, plays: 466, likes: 79,  ago: 6*HOUR, mini: true,  desc: 'Weave through midnight traffic at top speed. Left/Right arrows or tap lanes.' },
-    { id: 'ai_g_14', ch: 'ai_ch_turbodrift', title: 'Turbo Flappy',       cats: ['Endless Runner','Arcade'], eng: 'flappy',    c1: '#fb923c', c2: '#38bdf8', speed: 1.05, plays: 381, likes: 62, ago: 2*DAY,  mini: true,  desc: 'Tap or hit Space to boost through tight neon gates.' },
-    { id: 'ai_g_15', ch: 'ai_ch_turbodrift', title: 'Nitro Target Rush',  cats: ['Action','Shooter'],        eng: 'targets',   c1: '#f97316', c2: '#fbbf24', speed: 1.0, plays: 247, likes: 41,  ago: 4*DAY,  mini: false, desc: 'Click or tap as many targets as you can before the 15-second clock runs out.' },
-    // EmeraldQuest Dev
-    { id: 'ai_g_16', ch: 'ai_ch_emeraldquest', title: 'Slime Arena',      cats: ['Action','Survival'],       eng: 'arena',     c1: '#34d399', c2: '#f43f5e', speed: 1.0, plays: 514, likes: 96,  ago: 4*HOUR, mini: false, desc: 'Move with WASD/Arrows and aim with your mouse to survive endless waves.' },
-    { id: 'ai_g_17', ch: 'ai_ch_emeraldquest', title: 'Dungeon Clicker',  cats: ['Clicker / Idle','RPG'],    eng: 'clicker',   c1: '#34d399', c2: '#059669', speed: 1.0, plays: 367, likes: 64,  ago: 1*DAY,  mini: false, desc: 'Tap to loot gold and buy click power & auto-miners.' },
-    { id: 'ai_g_18', ch: 'ai_ch_emeraldquest', title: 'Forest Dash',      cats: ['Adventure','Platformer'],  eng: 'runner',    c1: '#34d399', c2: '#f59e0b', speed: 1.05, plays: 274, likes: 47, ago: 3*DAY,  mini: true,  desc: 'Sprint through the emerald trail and double-jump past obstacles.' },
-    // CrimsonBlade Works
-    { id: 'ai_g_19', ch: 'ai_ch_crimsonblade', title: 'Crimson Storm',    cats: ['Bullet Hell','Shooter'],   eng: 'shooter',   c1: '#f43f5e', c2: '#fb923c', speed: 1.2, plays: 603, likes: 112, ago: 2*HOUR, mini: true,  desc: 'High-intensity wave blaster! Keep moving and tear through the crimson swarm.' },
-    { id: 'ai_g_20', ch: 'ai_ch_crimsonblade', title: 'Shadow Arena',     cats: ['Roguelike','Dungeon Crawler'], eng: 'arena', c1: '#fb7185', c2: '#a855f7', speed: 1.15, plays: 421, likes: 77, ago: 2*DAY,  mini: false, desc: 'Fast-paced roguelike arena survival. WASD to dodge, mouse to aim.' },
-    { id: 'ai_g_21', ch: 'ai_ch_crimsonblade', title: 'Sniper Reflex',    cats: ['Shooter','Action'],        eng: 'targets',   c1: '#f43f5e', c2: '#38bdf8', speed: 1.0, plays: 309, likes: 53,  ago: 5*DAY,  mini: false, desc: 'Sharpshooter 15-second precision drill. Beat your high score!' },
-    // ChillCraft Co.
-    { id: 'ai_g_22', ch: 'ai_ch_chillcraft', title: 'Cloud Stacker',      cats: ['Arcade','Physics'],        eng: 'stack',     c1: '#38bdf8', c2: '#a78bfa', speed: 1.0, plays: 335, likes: 59,  ago: 11*HOUR, mini: true, desc: 'Drop blocks at the perfect moment to stack as high as you can.' },
-    { id: 'ai_g_23', ch: 'ai_ch_chillcraft', title: 'Star Catcher',       cats: ['Arcade','Simulation'],     eng: 'catcher',   c1: '#38bdf8', c2: '#f43f5e', speed: 1.0, plays: 244, likes: 43,  ago: 3*DAY,  mini: false, desc: 'Catch glowing stars with your paddle and dodge the red meteors.' },
-    { id: 'ai_g_24', ch: 'ai_ch_chillcraft', title: 'Orb Pop Grid',       cats: ['Puzzle','Arcade'],         eng: 'whack',     c1: '#38bdf8', c2: '#fbbf24', speed: 0.95, plays: 208, likes: 36, ago: 6*DAY,  mini: true,  desc: 'Pop glowing energy cells as fast as they appear in 20 seconds.' },
-    // GlitchCat Arcade
-    { id: 'ai_g_25', ch: 'ai_ch_glitchcat', title: 'Glitch Flapper',      cats: ['Arcade','Endless Runner'], eng: 'flappy',    c1: '#ec4899', c2: '#22d3ee', speed: 1.1, plays: 448, likes: 81,  ago: 8*HOUR, mini: true,  desc: 'Synthwave flapper challenge! Tap or press Space to stay airborne.' },
-    { id: 'ai_g_26', ch: 'ai_ch_glitchcat', title: 'Laser Mole',          cats: ['Action','Arcade'],         eng: 'whack',     c1: '#ec4899', c2: '#a855f7', speed: 1.15, plays: 287, likes: 51, ago: 2*DAY,  mini: false, desc: 'Zap the glitch bots before they disappear in this 20-second reflex test.' },
-    { id: 'ai_g_27', ch: 'ai_ch_glitchcat', title: 'Chaos Snake',         cats: ['Retro','Survival'],        eng: 'snake',     c1: '#ec4899', c2: '#fbbf24', speed: 1.25, plays: 312, likes: 57, ago: 4*DAY,  mini: false, desc: 'Turbo-speed synthwave snake for high-score chasers.' },
-    // TacticCore Studio
-    { id: 'ai_g_28', ch: 'ai_ch_tacticcore', title: 'Cyber Tic-Tac-Toe',  cats: ['Board & Card','Strategy'], eng: 'ttt',       c1: '#fbbf24', c2: '#f43f5e', speed: 1.0, plays: 263, likes: 44,  ago: 14*HOUR, mini: false, desc: 'Challenge the Tactical AI in a crisp neon Tic-Tac-Toe duel.' },
-    { id: 'ai_g_29', ch: 'ai_ch_tacticcore', title: 'Math Blitz',         cats: ['Trivia & Word','Educational'], eng: 'mathblitz', c1: '#fbbf24', c2: '#38bdf8', speed: 1.0, plays: 229, likes: 38, ago: 3*DAY, mini: true,  desc: 'Build the longest streak of rapid-fire mental math answers.' },
-    { id: 'ai_g_30', ch: 'ai_ch_tacticcore', title: 'Gold 2048',          cats: ['Strategy','Puzzle'],       eng: '2048',      c1: '#fbbf24', c2: '#f97316', speed: 1.0, plays: 294, likes: 52,  ago: 5*DAY,  mini: false, desc: 'Golden edition of the classic 4x4 tile-merging strategy game.' },
-    // VortexPlay
-    { id: 'ai_g_31', ch: 'ai_ch_vortexplay', title: 'Neon Air Hockey',    cats: ['Sports','Arcade'],         eng: 'pong',      c1: '#c084fc', c2: '#22d3ee', speed: 1.15, plays: 376, likes: 65, ago: 10*HOUR, mini: false, desc: 'High-speed arcade air hockey against a responsive AI opponent.' },
-    { id: 'ai_g_32', ch: 'ai_ch_vortexplay', title: 'Beat Dropper',       cats: ['Music & Rhythm','Action'], eng: 'rhythm',    c1: '#c084fc', c2: '#f472b6', speed: 1.15, plays: 339, likes: 69, ago: 2*DAY,  mini: true,  desc: 'Faster 4-lane rhythm drop! Tap lanes or press D, F, J, K on beat.' },
-    { id: 'ai_g_33', ch: 'ai_ch_vortexplay', title: 'Gravity Catch',      cats: ['Physics','Arcade'],        eng: 'catcher',   c1: '#c084fc', c2: '#fb923c', speed: 1.15, plays: 219, likes: 35, ago: 6*DAY,  mini: false, desc: 'Catch falling energy orbs while dodging hazardous red spheres.' },
-    // ZeroLag Micro
-    { id: 'ai_g_34', ch: 'ai_ch_zerolag', title: 'Flash Reflex Pro',      cats: ['Action','Arcade'],         eng: 'reflex',    c1: '#22c55e', c2: '#38bdf8', speed: 1.0, plays: 354, likes: 61,  ago: 12*HOUR, mini: true,  desc: 'Wait for the screen to turn green and tap as fast as humanly possible.' },
-    { id: 'ai_g_35', ch: 'ai_ch_zerolag', title: 'Emerald Breaker',       cats: ['Arcade','Retro'],          eng: 'breaker',   c1: '#22c55e', c2: '#38bdf8', speed: 1.1, plays: 278, likes: 48,  ago: 3*DAY,  mini: false, desc: 'Fast-paced emerald brick breaker with crisp paddle physics.' },
-    { id: 'ai_g_36', ch: 'ai_ch_zerolag', title: 'Coin Miner Tycoon',     cats: ['Clicker / Idle','Simulation'], eng: 'clicker', c1: '#22c55e', c2: '#fbbf24', speed: 1.0, plays: 319, likes: 56, ago: 4*DAY,  mini: false, desc: 'Tap to mine coins and upgrade your automatic mining rig.' }
-  ];
-
-  const SAMPLE_COMMENT_POOL = [
-    'Super smooth! Just beat my high score on this one.',
-    'Love how fast this loads right in the browser.',
-    'Addictive little game, played way longer than I planned!',
-    'Clean controls and awesome neon visuals.',
-    'Anyone else trying to get past 200 on this? 🔥'
-  ];
-
-  const SHOWCASE_GAMES = SHOWCASE_RAW_GAMES.map((r, idx) => {
-    const ch = SHOWCASE_CHANNEL_MAP.get(r.ch);
-    const cAuthor1 = SHOWCASE_CHANNELS[(idx + 3) % SHOWCASE_CHANNELS.length];
-    const cAuthor2 = SHOWCASE_CHANNELS[(idx + 7) % SHOWCASE_CHANNELS.length];
-    return {
-      id: r.id,
-      title: r.title,
-      description: r.desc,
-      category: r.cats[0],
-      categories: r.cats,
-      isMinigame: !!r.mini,
-      thumbnail: '',
-      allowStudio: false,
-      version: 'v1.0',
-      updateNotes: '',
-      authorId: ch.uid,
-      authorName: ch.username,
-      authorColor: ch.avatarColor,
-      authorAvatar: '',
-      likes: r.likes,
-      dislikes: Math.max(1, Math.floor(r.likes * 0.06)),
-      plays: r.plays,
-      commentCount: 2,
-      createdAt: NOW - r.ago,
-      builtin: true,
-      engine: r.eng,
-      engineCfg: { title: r.title, c1: r.c1, c2: r.c2, bg: '#070b14', speed: r.speed },
-      seedComments: [
-        { id: r.id + '_c1', authorId: cAuthor1.uid, authorName: cAuthor1.username, authorColor: cAuthor1.avatarColor, authorAvatar: '', text: SAMPLE_COMMENT_POOL[idx % SAMPLE_COMMENT_POOL.length], createdAt: NOW - Math.max(HOUR, r.ago - HOUR) },
-        { id: r.id + '_c2', authorId: cAuthor2.uid, authorName: cAuthor2.username, authorColor: cAuthor2.avatarColor, authorAvatar: '', text: SAMPLE_COMMENT_POOL[(idx + 2) % SAMPLE_COMMENT_POOL.length], createdAt: NOW - Math.max(HOUR * 2, r.ago - HOUR * 2) }
-      ]
-    };
-  });
-
-  const SHOWCASE_GAME_MAP = new Map(SHOWCASE_GAMES.map(g => [g.id, g]));
-
-  function getShowcaseGameHtml(g) {
-    if (!g._cachedHtml) g._cachedHtml = buildShowcaseGameHtml(g.engine, g.engineCfg);
-    return g._cachedHtml;
-  }
-
-  function mergeWithShowcaseGames(realGames) {
-    const seen = new Set(realGames.map(g => g.id));
-    const merged = realGames.slice();
-    SHOWCASE_GAMES.forEach(sg => {
-      if (!seen.has(sg.id)) merged.push(sg);
-    });
-    return merged;
-  }
 
   // Color Theme Switcher
   const THEME_KEY = 'arcadeforge_theme_v1';
