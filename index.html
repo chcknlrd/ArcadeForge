@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>GameStream — Play, Share &amp; Create Web Games</title>
+<title>PlayWave — Play, Share &amp; Create Web Games</title>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%2338bdf8'/%3E%3Cstop offset='50%25' stop-color='%236366f1'/%3E%3Cstop offset='100%25' stop-color='%23ec4899'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%230b0f17'/%3E%3Cpolygon points='32,6 56,19 56,45 32,58 8,45 8,19' fill='url(%23g)'/%3E%3Cpath d='M22 38l4-14h12l4 14-6-3-4 4-4-4z' fill='%230b0f17'/%3E%3Ccircle cx='28' cy='29' r='2.4' fill='%2338bdf8'/%3E%3Ccircle cx='36' cy='29' r='2.4' fill='%23f472b6'/%3E%3C/svg%3E" />
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
@@ -630,10 +630,117 @@
   .comment-list { display: flex; flex-direction: column; gap: 12px; }
   .comment-item {
     display: flex; gap: 12px; padding: 12px 14px; background: var(--bg-panel);
-    border: 1px solid var(--border); border-radius: 12px;
+    border: 1px solid var(--border); border-radius: 12px; transition: border-color .15s;
+  }
+  .comment-item.pinned {
+    border-color: var(--accent);
+    background: linear-gradient(135deg, rgba(56,189,248,0.08), var(--bg-panel) 65%);
+    box-shadow: 0 0 18px rgba(56,189,248,0.08);
+  }
+  .pinned-badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px;
+    color: var(--accent); background: rgba(56,189,248,0.14);
+    border: 1px solid rgba(56,189,248,0.32); border-radius: 999px; padding: 2px 8px;
+    margin-bottom: 6px;
   }
   .comment-body { flex: 1; min-width: 0; }
-  .comment-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 12px; }
+  .comment-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 12px; flex-wrap: wrap; }
+  .comment-actions-right { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+  .minigame-check-row {
+    display: flex; align-items: center; gap: 9px; padding: 10px 12px;
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    font-size: 12.5px; cursor: pointer; transition: border-color .15s;
+  }
+  .minigame-check-row:hover { border-color: var(--accent); }
+  .minigame-check-row input { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+
+  /* ==================== MINIGAMES (SHORTS-STYLE VERTICAL FEED) ==================== */
+  .lib-body.shorts-active { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+  #minigamesTab {
+    flex: 1; height: 100%; position: relative; display: flex; flex-direction: column; overflow: hidden;
+    background: radial-gradient(circle at 50% 20%, var(--glow-2), transparent 55%), var(--bg);
+  }
+  .shorts-topbar {
+    position: absolute; top: 12px; left: 16px; right: 16px; z-index: 15;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    pointer-events: none;
+  }
+  .shorts-topbar > * { pointer-events: auto; }
+  .shorts-pill-bar {
+    display: inline-flex; align-items: center; gap: 6px; padding: 4px;
+    background: var(--header-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: 999px;
+  }
+  .shorts-pill-bar .chip { padding: 4px 11px; font-size: 11px; border: none; background: transparent; }
+  .shorts-pill-bar .chip.active { background: var(--accent); color: #05101c; }
+  .shorts-counter {
+    font-size: 11px; font-weight: 700; color: var(--text-dim); padding: 0 8px;
+    font-family: var(--font-mono);
+  }
+  .shorts-feed {
+    flex: 1; height: 100%; overflow-y: auto; scroll-snap-type: y mandatory;
+    scroll-behavior: smooth; scrollbar-width: none;
+  }
+  .shorts-feed::-webkit-scrollbar { display: none; }
+  .short-slide {
+    height: 100%; width: 100%; scroll-snap-align: start; scroll-snap-stop: always;
+    display: flex; align-items: center; justify-content: center;
+    padding: 58px 16px 18px; position: relative;
+  }
+  .short-layout {
+    display: flex; align-items: flex-end; justify-content: center; gap: 14px;
+    height: 100%; max-height: 760px; width: 100%; max-width: 560px;
+  }
+  .short-stage-shell {
+    position: relative; flex: 1; max-width: 450px; height: 100%;
+    border-radius: 18px; overflow: hidden; background: #070b12;
+    border: 1px solid var(--border);
+    box-shadow: 0 22px 54px rgba(0,0,0,0.6), 0 0 34px var(--glow-1);
+    display: flex; flex-direction: column;
+  }
+  .short-frame-wrap { position: relative; flex: 1; min-height: 0; background: #000; }
+  .short-frame-wrap iframe { width: 100%; height: 100%; border: 0; display: block; background: #000; }
+  .short-placeholder {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px; padding: 24px;
+    text-align: center; background: linear-gradient(160deg, #131b2e, #080c14);
+    color: var(--text-dim); font-size: 13px;
+  }
+  .short-placeholder .sp-icon { font-size: 46px; }
+  .short-meta-bar {
+    padding: 11px 14px; background: var(--bg-panel); border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .short-meta-text { min-width: 0; flex: 1; }
+  .short-meta-title {
+    font-size: 14px; font-weight: 800; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .short-meta-sub {
+    font-size: 11.5px; color: var(--text-dim); margin-top: 2px;
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  }
+  .short-rail {
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    padding-bottom: 6px; flex-shrink: 0;
+  }
+  .short-rail-btn {
+    width: 46px; height: 46px; border-radius: 50%;
+    background: var(--bg-panel); border: 1px solid var(--border); color: var(--text);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 17px; transition: transform .15s, border-color .15s, background .15s;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.3);
+  }
+  .short-rail-btn:hover { transform: scale(1.08); border-color: var(--accent); background: var(--bg-elev); }
+  .short-rail-btn.liked { border-color: var(--accent); color: var(--accent); background: rgba(56,189,248,0.14); }
+  .short-rail-label { font-size: 10.5px; font-weight: 700; color: var(--text-dim); margin-top: -5px; }
+  .short-nav-divider { width: 24px; height: 1px; background: var(--border); margin: 2px 0; }
+  @media (max-width: 600px) {
+    .short-slide { padding: 54px 8px 10px; }
+    .short-layout { gap: 8px; }
+    .short-rail-btn { width: 40px; height: 40px; font-size: 15px; }
+  }
   .comment-author { font-weight: 700; color: var(--text); cursor: pointer; }
   .comment-author:hover { color: var(--accent); }
   .comment-time { color: var(--text-dim); }
@@ -746,7 +853,7 @@
         </svg>
       </div>
       <div>
-        <h1>Game<span class="brand-forge">Stream</span></h1>
+        <h1>Play<span class="brand-forge">Wave</span></h1>
         <p>Play, Share &amp; Create Web Games</p>
       </div>
     </div>
@@ -758,6 +865,7 @@
 
     <nav class="nav-tabs">
       <button class="nav-tab active" data-tab="feed" id="tabBtnFeed">Explore</button>
+      <button class="nav-tab" data-tab="minigames" id="tabBtnMinigames">&#9889; Minigames</button>
       <button class="nav-tab" data-tab="saved" id="tabBtnSaved">Saved</button>
       <button class="nav-tab" data-tab="library" id="tabBtnLibrary">My Library</button>
       <button class="nav-tab" data-tab="channel" id="tabBtnChannel">My Channel</button>
@@ -778,7 +886,7 @@
     </div>
   </header>
 
-  <main class="lib-body">
+  <main class="lib-body" id="libBody">
     <!-- TAB 1: COMMUNITY FEED -->
     <div id="feedTab">
       <div class="feed-bar">
@@ -797,6 +905,20 @@
         </div>
       </div>
       <div class="lib-grid" id="communityGrid"></div>
+    </div>
+
+    <!-- TAB 1B: MINIGAMES (SHORTS-STYLE SCROLLABLE FEED) -->
+    <div id="minigamesTab" class="hidden">
+      <div class="shorts-topbar">
+        <div class="shorts-pill-bar" id="shortsFilterBar">
+          <button class="chip active" data-sfilter="all">All</button>
+          <button class="chip" data-sfilter="community">Community</button>
+          <button class="chip" data-sfilter="builtin">Quick Play</button>
+          <span class="shorts-counter" id="shortsCounter">1 / 4</span>
+        </div>
+        <button class="btn btn-green btn-sm" id="btnPostMinigame">&#9889; + Post Minigame</button>
+      </div>
+      <div class="shorts-feed" id="shortsFeed"></div>
     </div>
 
     <!-- TAB 2: MY LOCAL LIBRARY -->
@@ -894,6 +1016,7 @@
           <button class="btn btn-sm btn-fav" id="btnFavoriteGame">&#9825; Favorite</button>
           <button class="btn btn-sm" id="btnAddToPlaylist">+ Playlist</button>
           <button class="btn btn-sm" id="btnShareGame">&#128279; Share</button>
+          <button class="btn btn-sm hidden" id="btnWatchSnapThumb" title="Capture current game screen as thumbnail">&#128247; Snap Thumbnail</button>
           <button class="btn btn-primary btn-sm hidden" id="btnUpdatePublished">Update Game</button>
           <button class="btn btn-danger btn-sm hidden" id="btnDeletePublished">Delete</button>
         </div>
@@ -934,6 +1057,7 @@
       <input type="text" id="gameTitleInput" value="Untitled Game" title="Rename Game" />
     </div>
     <div class="studio-right">
+      <button class="btn btn-sm" id="btnSnapStudioThumb" title="Capture a screenshot from the running game canvas as your thumbnail">&#128247; Snap Thumbnail</button>
       <button class="btn btn-sm play-only" id="btnRestartPlay">&#8635; Restart</button>
       <button class="btn btn-sm play-only" id="btnFullscreen">&#x26F6; Fullscreen</button>
       <button class="btn btn-green btn-sm studio-only" id="btnRun">&#9654; Run</button>
@@ -1114,6 +1238,13 @@
     <div class="field">
       <label>Extra Categories (Optional &mdash; pick up to 3 more)</label>
       <div class="extra-cats-picker" id="postExtraCats"></div>
+    </div>
+
+    <div class="field">
+      <label class="minigame-check-row">
+        <input type="checkbox" id="postIsMinigame" />
+        <span><strong>&#9889; Post as a Minigame</strong> <span style="color:var(--text-dim);font-weight:400;">(Appears in the scrollable Shorts-style Minigames feed)</span></span>
+      </label>
     </div>
 
     <div id="postUpdateFields" class="hidden" style="display:grid;grid-template-columns:120px 1fr;gap:10px;">
@@ -1928,7 +2059,7 @@
         return;
       }
 
-      // Single .json GameStream project file
+      // Single .json PlayWave project file
       if (usable.length === 1 && usable[0].file.name.toLowerCase().endsWith('.json')) {
         const f = usable[0].file;
         const data = JSON.parse(await f.text());
@@ -2164,7 +2295,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     const g = getActiveGame();
     if (!g) return;
     const slug = g.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'game';
-    downloadBlob(new Blob([JSON.stringify(g, null, 2)], { type: 'application/json' }), `${slug}.gamestream.json`);
+    downloadBlob(new Blob([JSON.stringify(g, null, 2)], { type: 'application/json' }), `${slug}.playwave.json`);
   };
 
   // File Explorer buttons
@@ -2495,7 +2626,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     currentProfile = {
       uid: 'u_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36),
       username,
-      bio: 'Welcome to my GameStream channel!',
+      bio: 'Welcome to my PlayWave channel!',
       avatarColor: pickAvatarColor(username),
       avatarImage: '',
       bannerImage: '',
@@ -2601,22 +2732,28 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
 
   /* ==================== TABS & NAVIGATION ==================== */
   function switchTab(tab, channelUid = null) {
+    const prevTab = activeTab;
     activeTab = tab;
     document.getElementById('feedTab').classList.toggle('hidden', tab !== 'feed');
+    document.getElementById('minigamesTab').classList.toggle('hidden', tab !== 'minigames');
     document.getElementById('savedTab').classList.toggle('hidden', tab !== 'saved');
     document.getElementById('myLibTab').classList.toggle('hidden', tab !== 'library');
     document.getElementById('channelTab').classList.toggle('hidden', tab !== 'channel');
+    document.getElementById('libBody').classList.toggle('shorts-active', tab === 'minigames');
     document.querySelectorAll('.nav-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    if (prevTab === 'minigames' && tab !== 'minigames') pauseAllMinigames();
     if (tab === 'channel') {
       loadChannelPage(channelUid || (currentProfile ? currentProfile.uid : null));
     }
     if (tab === 'feed') loadCommunityFeed();
+    if (tab === 'minigames') openMinigamesTab();
     if (tab === 'saved') renderSavedTab();
     if (tab === 'library') renderLibrary();
   }
 
   document.getElementById('brandHomeBtn').onclick = () => switchTab('feed');
   document.getElementById('tabBtnFeed').onclick = () => switchTab('feed');
+  document.getElementById('tabBtnMinigames').onclick = () => switchTab('minigames');
   document.getElementById('tabBtnSaved').onclick = () => switchTab('saved');
   document.getElementById('tabBtnLibrary').onclick = () => switchTab('library');
   document.getElementById('tabBtnChannel').onclick = () => switchTab('channel', currentProfile ? currentProfile.uid : activeChannelUid);
@@ -2921,6 +3058,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     watchLoading.textContent = 'Loading game...';
     activeWatchGame = null;
     activeWatchFiles = null;
+    document.getElementById('btnWatchSnapThumb').classList.add('hidden');
     document.getElementById('btnUpdatePublished').classList.add('hidden');
     document.getElementById('btnDeletePublished').classList.add('hidden');
     document.getElementById('btnWatchRemix').classList.add('hidden');
@@ -2989,6 +3127,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
       };
 
       const isOwner = !!(currentProfile && currentProfile.uid === g.authorId);
+      document.getElementById('btnWatchSnapThumb').classList.toggle('hidden', !isOwner);
       document.getElementById('btnUpdatePublished').classList.toggle('hidden', !isOwner);
       document.getElementById('btnDeletePublished').classList.toggle('hidden', !isOwner);
       document.getElementById('btnWatchRemix').classList.toggle('hidden', !isOwner);
@@ -3392,19 +3531,33 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
         listEl.innerHTML = '<div style="color:var(--text-dim);font-size:13px;">No comments yet. Be the first to comment!</div>';
         return;
       }
-      snap.forEach(doc => {
-        const c = { id: doc.id, ...doc.data() };
+      const comments = [];
+      snap.forEach(doc => comments.push({ id: doc.id, ...doc.data() }));
+      const pinnedId = activeWatchGame ? (activeWatchGame.pinnedCommentId || '') : '';
+      comments.sort((a, b) => {
+        if (a.id === pinnedId) return -1;
+        if (b.id === pinnedId) return 1;
+        return (b.createdAt || 0) - (a.createdAt || 0);
+      });
+      const isCreator = !!(currentProfile && activeWatchGame && currentProfile.uid === activeWatchGame.authorId);
+
+      comments.forEach(c => {
+        const isPinned = !!pinnedId && c.id === pinnedId;
         const item = document.createElement('div');
-        item.className = 'comment-item';
+        item.className = 'comment-item' + (isPinned ? ' pinned' : '');
         const avColor = c.authorColor || pickAvatarColor(c.authorName);
-        const canDel = currentProfile && (currentProfile.uid === c.authorId || (activeWatchGame && currentProfile.uid === activeWatchGame.authorId));
+        const canDel = currentProfile && (currentProfile.uid === c.authorId || isCreator);
         item.innerHTML = `
           <div class="avatar" style="background:${avColor}">${avatarInnerHtml(c.authorName || 'U', c.authorAvatar)}</div>
           <div class="comment-body">
+            ${isPinned ? '<div class="pinned-badge">&#128204; Pinned by Creator</div>' : ''}
             <div class="comment-head">
               <span class="comment-author">${escapeHtml(c.authorName || 'Player')}</span>
               <span class="comment-time">${timeAgo(c.createdAt)}</span>
-              ${canDel ? '<button class="btn-icon" data-del-c style="margin-left:auto;font-size:11px;color:var(--red);">Delete</button>' : ''}
+              <span class="comment-actions-right">
+                ${isCreator ? `<button class="btn-icon" data-pin-c style="font-size:11px;color:var(--accent);">${isPinned ? 'Unpin' : '&#128204; Pin'}</button>` : ''}
+                ${canDel ? '<button class="btn-icon" data-del-c style="font-size:11px;color:var(--red);">Delete</button>' : ''}
+              </span>
             </div>
             <div class="comment-text">${escapeHtml(c.text)}</div>
           </div>
@@ -3413,11 +3566,32 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
           closeWatchView();
           switchTab('channel', c.authorId);
         };
+        const pinBtn = item.querySelector('[data-pin-c]');
+        if (pinBtn) {
+          pinBtn.onclick = async () => {
+            const nextPinned = isPinned ? '' : c.id;
+            try {
+              await fbDb.collection('games').doc(gameId).update({ pinnedCommentId: nextPinned });
+              if (activeWatchGame) activeWatchGame.pinnedCommentId = nextPinned;
+              const cached = communityGames.find(x => x.id === gameId);
+              if (cached) cached.pinnedCommentId = nextPinned;
+              showToast(nextPinned ? 'Comment pinned to top!' : 'Comment unpinned');
+              loadComments(gameId);
+            } catch (err) {
+              showToast('Could not update pin: ' + err.message);
+            }
+          };
+        }
         const delBtn = item.querySelector('[data-del-c]');
         if (delBtn) {
           delBtn.onclick = async () => {
             await fbDb.collection('games').doc(gameId).collection('comments').doc(c.id).delete();
-            await fbDb.collection('games').doc(gameId).update({ commentCount: firebase.firestore.FieldValue.increment(-1) }).catch(() => {});
+            const patch = { commentCount: firebase.firestore.FieldValue.increment(-1) };
+            if (isPinned) {
+              patch.pinnedCommentId = '';
+              if (activeWatchGame) activeWatchGame.pinnedCommentId = '';
+            }
+            await fbDb.collection('games').doc(gameId).update(patch).catch(() => {});
             const cnt = Math.max(0, (parseInt(document.getElementById('commentCount').textContent, 10) || 1) - 1);
             document.getElementById('commentCount').textContent = cnt;
             loadComments(gameId);
@@ -3759,12 +3933,12 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     });
   }
 
-  function openPostModal(preselectLocalId = null) {
+  function openPostModal(preselectLocalId = null, opts = {}) {
     if (!currentProfile) loadOrCreateLocalProfile();
     editingPublishedGame = null;
     pendingPostFiles = null;
     pendingPostThumb = '';
-    document.getElementById('postModalHeading').textContent = 'Post a Game to Community';
+    document.getElementById('postModalHeading').textContent = opts.asMinigame ? 'Post a Minigame (Shorts Feed)' : 'Post a Game to Community';
     document.getElementById('btnConfirmPost').innerHTML = '&#9654; Publish Game';
     document.getElementById('postUpdateFields').classList.add('hidden');
     document.getElementById('postError').classList.add('hidden');
@@ -3779,12 +3953,17 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
 
     populatePostSources(false);
 
+    document.getElementById('postIsMinigame').checked = !!opts.asMinigame;
     if (preselectLocalId) {
       postSourceSelect.value = preselectLocalId;
       const found = games.find(g => g.id === preselectLocalId);
       if (found) {
         document.getElementById('postTitle').value = found.title;
         document.getElementById('postDesc').value = found.description || '';
+        if (found.thumbnail) {
+          pendingPostThumb = found.thumbnail;
+          document.getElementById('lblPostThumb').textContent = '✓ Snapped Thumbnail Ready';
+        }
       }
     }
     document.getElementById('postPasteCode').value = '';
@@ -3809,6 +3988,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     document.getElementById('postAuthorName').value = currentProfile.username || pubGame.authorName || 'Player';
     document.getElementById('postTitle').value = pubGame.title || '';
     document.getElementById('postDesc').value = pubGame.description || '';
+    document.getElementById('postIsMinigame').checked = !!pubGame.isMinigame;
     const existingCats = getGameCategories(pubGame);
     document.getElementById('postCategory').value = CAT_MAP.has(existingCats[0]) ? existingCats[0] : 'Arcade';
     selectedExtraCats = new Set(existingCats.slice(1).filter(c => CAT_MAP.has(c)));
@@ -3831,6 +4011,10 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
       if (found) {
         document.getElementById('postTitle').value = found.title;
         document.getElementById('postDesc').value = found.description || '';
+        if (found.thumbnail && !pendingPostThumb) {
+          pendingPostThumb = found.thumbnail;
+          document.getElementById('lblPostThumb').textContent = '✓ Snapped Thumbnail Ready';
+        }
       }
     }
   };
@@ -3911,6 +4095,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     const description = document.getElementById('postDesc').value.trim();
     const category = document.getElementById('postCategory').value;
     const categories = [category, ...Array.from(selectedExtraCats).filter(c => c !== category)];
+    const isMinigame = !!document.getElementById('postIsMinigame').checked;
     const allowStudio = false;
 
     const isUpdate = !!editingPublishedGame;
@@ -3970,6 +4155,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
           description,
           category,
           categories,
+          isMinigame,
           allowStudio,
           version,
           updateNotes,
@@ -4013,6 +4199,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
           description,
           category,
           categories,
+          isMinigame,
           thumbnail: pendingPostThumb || '',
           allowStudio,
           version: 'v1.0',
@@ -4049,6 +4236,577 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
       btn.innerHTML = editingPublishedGame ? '&#8635; Save Update' : '&#9654; Publish Game';
     }
   };
+
+  /* ==================== 1-CLICK THUMBNAIL CAPTURE (CREATOR TOOL) ==================== */
+  function captureIframeThumbnail(iframeEl) {
+    if (!iframeEl) throw new Error('Game player is not ready.');
+    let doc = null;
+    try { doc = iframeEl.contentDocument || (iframeEl.contentWindow && iframeEl.contentWindow.document); } catch (e) {}
+    if (!doc) throw new Error('Cannot access game frame.');
+
+    const canvases = Array.from(doc.querySelectorAll('canvas')).filter(cv => cv.width > 0 && cv.height > 0);
+    if (!canvases.length) {
+      throw new Error('No <canvas> found in this game — upload a thumbnail image instead.');
+    }
+    canvases.sort((a, b) => (b.width * b.height) - (a.width * a.height));
+    const src = canvases[0];
+
+    const outW = 480, outH = 270;
+    const out = document.createElement('canvas');
+    out.width = outW;
+    out.height = outH;
+    const ctx = out.getContext('2d');
+    ctx.fillStyle = '#0b0f17';
+    ctx.fillRect(0, 0, outW, outH);
+
+    const srcRatio = src.width / src.height;
+    const dstRatio = outW / outH;
+    // Cover-crop when aspect ratios are reasonably close; otherwise letterbox cleanly
+    const useCover = Math.abs(srcRatio - dstRatio) < 0.65;
+    const scale = useCover
+      ? Math.max(outW / src.width, outH / src.height)
+      : Math.min(outW / src.width, outH / src.height);
+    const dw = src.width * scale;
+    const dh = src.height * scale;
+    ctx.drawImage(src, (outW - dw) / 2, (outH - dh) / 2, dw, dh);
+    return out.toDataURL('image/jpeg', 0.82);
+  }
+
+  document.getElementById('btnSnapStudioThumb').onclick = async () => {
+    if (!currentGame) return;
+    try {
+      const dataUrl = captureIframeThumbnail(gameFrame);
+      currentGame.thumbnail = dataUrl;
+      await saveGames();
+      showToast('Thumbnail snapped! It will auto-attach when you publish.');
+    } catch (e) {
+      showToast(e.message || 'Could not capture thumbnail');
+    }
+  };
+
+  document.getElementById('btnWatchSnapThumb').onclick = async () => {
+    if (!activeWatchGame || !currentProfile || activeWatchGame.authorId !== currentProfile.uid) {
+      return showToast('Only the game creator can update the thumbnail');
+    }
+    const btn = document.getElementById('btnWatchSnapThumb');
+    btn.disabled = true;
+    try {
+      const dataUrl = captureIframeThumbnail(watchFrame);
+      await fbDb.collection('games').doc(activeWatchGame.id).update({ thumbnail: dataUrl });
+      activeWatchGame.thumbnail = dataUrl;
+      const cached = communityGames.find(x => x.id === activeWatchGame.id);
+      if (cached) cached.thumbnail = dataUrl;
+      const glowEl = document.getElementById('watchAmbientGlow');
+      if (glowEl) glowEl.style.backgroundImage = `url('${dataUrl}')`;
+      showToast('Thumbnail snapped & saved to your game!');
+    } catch (e) {
+      showToast(e.message || 'Could not capture thumbnail');
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
+  /* ==================== MINIGAMES (YOUTUBE SHORTS-STYLE SCROLLABLE FEED) ==================== */
+  const BUILTIN_MINIGAMES = [
+    {
+      id: '__mg_dodge__',
+      title: 'Neon Dodge',
+      authorName: 'PlayWave Originals',
+      category: 'Arcade',
+      likes: 42,
+      builtin: true,
+      icon: '&#9889;',
+      html: `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+        *{box-sizing:border-box;margin:0;padding:0;user-select:none}
+        html,body{width:100%;height:100%;background:#070b14;overflow:hidden;font-family:system-ui,sans-serif;color:#fff}
+        canvas{display:block;width:100%;height:100%;touch-action:none}
+      </style></head><body><canvas id="c"></canvas><script>
+        const c=document.getElementById('c'),x=c.getContext('2d');
+        let W,H,px,py,obs,score,best=0,alive=true,t=0;
+        function resize(){W=c.width=innerWidth;H=c.height=innerHeight;if(!px){px=W/2;py=H*0.82;}}
+        addEventListener('resize',resize);resize();
+        function reset(){px=W/2;py=H*0.82;obs=[];score=0;t=0;alive=true;}
+        reset();
+        function move(cx){if(!alive){reset();return;}px=Math.max(18,Math.min(W-18,cx));}
+        c.addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='touch')move(e.clientX);else move(e.clientX);});
+        c.addEventListener('pointerdown',e=>move(e.clientX));
+        const keys={};addEventListener('keydown',e=>{keys[e.key]=true;if(!alive&&(e.key===' '||e.key==='Enter'))reset();});
+        addEventListener('keyup',e=>keys[e.key]=false);
+        function loop(){
+          x.fillStyle='rgba(7,11,20,0.32)';x.fillRect(0,0,W,H);
+          if(alive){
+            t++;score=Math.floor(t/6);
+            if(keys.ArrowLeft||keys.a)px=Math.max(18,px-7);
+            if(keys.ArrowRight||keys.d)px=Math.min(W-18,px+7);
+            if(t%Math.max(11,26-Math.floor(t/180))===0){
+              obs.push({x:Math.random()*(W-30)+15,y:-20,r:10+Math.random()*12,vy:3.2+Math.min(6,t/320)+Math.random()*2.2,hue:Math.random()>0.5?'#f43f5e':'#a855f7'});
+            }
+            for(let i=obs.length-1;i>=0;i--){
+              const o=obs[i];o.y+=o.vy;
+              x.shadowBlur=14;x.shadowColor=o.hue;x.fillStyle=o.hue;
+              x.beginPath();x.arc(o.x,o.y,o.r,0,Math.PI*2);x.fill();
+              if(Math.hypot(o.x-px,o.y-py)<o.r+14){alive=false;best=Math.max(best,score);}
+              if(o.y>H+40)obs.splice(i,1);
+            }
+          }
+          x.shadowBlur=18;x.shadowColor='#38bdf8';x.fillStyle='#38bdf8';
+          x.beginPath();x.arc(px,py,15,0,Math.PI*2);x.fill();
+          x.shadowBlur=0;
+          x.fillStyle='#fff';x.font='700 18px system-ui';x.textAlign='left';x.fillText('SCORE '+score,16,32);
+          x.textAlign='right';x.fillStyle='#94a3b8';x.fillText('BEST '+best,W-16,32);
+          if(!alive){
+            x.fillStyle='rgba(7,11,20,0.72)';x.fillRect(0,0,W,H);
+            x.textAlign='center';x.fillStyle='#38bdf8';x.font='800 32px system-ui';x.fillText('GAME OVER',W/2,H/2-18);
+            x.fillStyle='#fff';x.font='600 16px system-ui';x.fillText('Score: '+score+'  •  Tap or Space to Retry',W/2,H/2+18);
+          }
+          requestAnimationFrame(loop);
+        }
+        loop();
+      <\/script></body></html>`
+    },
+    {
+      id: '__mg_stack__',
+      title: 'Sky Stacker',
+      authorName: 'PlayWave Originals',
+      category: 'Arcade',
+      likes: 37,
+      builtin: true,
+      icon: '&#127959;&#65039;',
+      html: `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+        *{box-sizing:border-box;margin:0;padding:0;user-select:none}
+        html,body{width:100%;height:100%;background:#0b1020;overflow:hidden;font-family:system-ui,sans-serif;color:#fff}
+        canvas{display:block;width:100%;height:100%;touch-action:none}
+      </style></head><body><canvas id="c"></canvas><script>
+        const c=document.getElementById('c'),x=c.getContext('2d');
+        let W,H,stack,cur,dir,speed,score,best=0,alive;
+        function resize(){W=c.width=innerWidth;H=c.height=innerHeight;}
+        addEventListener('resize',resize);resize();
+        function reset(){
+          const bw=Math.min(200,W*0.52);
+          stack=[{x:(W-bw)/2,w:bw,hue:195}];
+          score=0;speed=3.4;dir=1;alive=true;
+          cur={x:20,w:bw,hue:210};
+        }
+        reset();
+        function drop(){
+          if(!alive){reset();return;}
+          const top=stack[stack.length-1];
+          const left=Math.max(cur.x,top.x), right=Math.min(cur.x+cur.w,top.x+top.w);
+          const overlap=right-left;
+          if(overlap<=4){alive=false;best=Math.max(best,score);return;}
+          const snap=Math.abs(cur.x-top.x)<7;
+          const nw=snap?top.w:overlap, nx=snap?top.x:left;
+          stack.push({x:nx,w:nw,hue:(195+stack.length*14)%360});
+          score++;speed=Math.min(9.5,3.4+score*0.24);
+          cur={x:dir>0?10:W-nw-10,w:nw,hue:(195+(stack.length+1)*14)%360};
+        }
+        c.addEventListener('pointerdown',drop);
+        addEventListener('keydown',e=>{if(e.code==='Space'||e.key==='Enter'){e.preventDefault();drop();}});
+        function loop(){
+          x.fillStyle='#0b1020';x.fillRect(0,0,W,H);
+          const bh=28, baseY=H-70, offset=Math.max(0,(stack.length-8)*bh);
+          if(alive){
+            cur.x+=dir*speed;
+            if(cur.x<=8){cur.x=8;dir=1;}
+            if(cur.x+cur.w>=W-8){cur.x=W-8-cur.w;dir=-1;}
+          }
+          stack.forEach((b,i)=>{
+            const y=baseY-i*bh+offset;
+            x.fillStyle='hsl('+b.hue+',82%,58%)';
+            x.fillRect(b.x,y,b.w,bh-3);
+          });
+          if(alive){
+            const y=baseY-stack.length*bh+offset;
+            x.fillStyle='hsl('+cur.hue+',90%,66%)';
+            x.fillRect(cur.x,y,cur.w,bh-3);
+          }
+          x.fillStyle='#fff';x.font='800 42px system-ui';x.textAlign='center';x.fillText(score,W/2,64);
+          x.font='600 13px system-ui';x.fillStyle='#94a3b8';x.fillText(alive?'TAP OR SPACE TO DROP':'GAME OVER • BEST '+best+' • TAP TO RETRY',W/2,90);
+          requestAnimationFrame(loop);
+        }
+        loop();
+      <\/script></body></html>`
+    },
+    {
+      id: '__mg_reflex__',
+      title: 'Reaction Flash',
+      authorName: 'PlayWave Originals',
+      category: 'Action',
+      likes: 29,
+      builtin: true,
+      icon: '&#128293;',
+      html: `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+        *{box-sizing:border-box;margin:0;padding:0;user-select:none}
+        html,body{width:100%;height:100%;overflow:hidden;font-family:system-ui,sans-serif;color:#fff}
+        canvas{display:block;width:100%;height:100%;touch-action:none}
+      </style></head><body><canvas id="c"></canvas><script>
+        const c=document.getElementById('c'),x=c.getContext('2d');
+        let W,H,state='idle',goAt=0,lastMs=0,bestMs=9999,timer=null;
+        function resize(){W=c.width=innerWidth;H=c.height=innerHeight;draw();}
+        addEventListener('resize',resize);
+        function startWait(){
+          state='wait';draw();
+          clearTimeout(timer);
+          timer=setTimeout(()=>{state='go';goAt=performance.now();draw();},1100+Math.random()*2200);
+        }
+        function tap(){
+          if(state==='idle'||state==='done'||state==='early'){startWait();}
+          else if(state==='wait'){clearTimeout(timer);state='early';draw();}
+          else if(state==='go'){lastMs=Math.round(performance.now()-goAt);bestMs=Math.min(bestMs,lastMs);state='done';draw();}
+        }
+        c.addEventListener('pointerdown',tap);
+        addEventListener('keydown',e=>{if(e.code==='Space'||e.key==='Enter'){e.preventDefault();tap();}});
+        function draw(){
+          const bg=state==='go'?'#059669':state==='wait'?'#b91c1c':state==='early'?'#d97706':'#111827';
+          x.fillStyle=bg;x.fillRect(0,0,W,H);
+          x.textAlign='center';x.fillStyle='#fff';
+          if(state==='idle'){
+            x.font='800 32px system-ui';x.fillText('REACTION FLASH',W/2,H/2-20);
+            x.font='600 15px system-ui';x.fillStyle='#cbd5e1';x.fillText('Tap or press Space to start',W/2,H/2+18);
+          }else if(state==='wait'){
+            x.font='800 34px system-ui';x.fillText('WAIT FOR GREEN...',W/2,H/2);
+          }else if(state==='go'){
+            x.font='900 50px system-ui';x.fillText('TAP NOW!',W/2,H/2);
+          }else if(state==='early'){
+            x.font='800 30px system-ui';x.fillText('TOO SOON!',W/2,H/2-14);
+            x.font='600 15px system-ui';x.fillText('Tap to try again',W/2,H/2+20);
+          }else{
+            x.font='900 52px system-ui';x.fillText(lastMs+' ms',W/2,H/2-14);
+            x.font='600 15px system-ui';x.fillStyle='#94a3b8';x.fillText('Best: '+bestMs+' ms  •  Tap to go again',W/2,H/2+24);
+          }
+        }
+        resize();
+      <\/script></body></html>`
+    },
+    {
+      id: '__mg_targets__',
+      title: 'Target Blitz',
+      authorName: 'PlayWave Originals',
+      category: 'Shooter',
+      likes: 34,
+      builtin: true,
+      icon: '&#127919;',
+      html: `<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+        *{box-sizing:border-box;margin:0;padding:0;user-select:none}
+        html,body{width:100%;height:100%;background:#090d18;overflow:hidden;font-family:system-ui,sans-serif;color:#fff}
+        canvas{display:block;width:100%;height:100%;touch-action:none}
+      </style></head><body><canvas id="c"></canvas><script>
+        const c=document.getElementById('c'),x=c.getContext('2d');
+        let W,H,tx,ty,tr=28,score=0,best=0,timeLeft=15,playing=false,lastT=0,pops=[];
+        function resize(){W=c.width=innerWidth;H=c.height=innerHeight;spawn();}
+        function spawn(){tr=Math.max(18,30-Math.floor(score/4));tx=tr+20+Math.random()*Math.max(40,W-tr*2-40);ty=tr+80+Math.random()*Math.max(40,H-tr*2-110);}
+        addEventListener('resize',resize);resize();
+        c.addEventListener('pointerdown',e=>{
+          if(!playing){score=0;timeLeft=15;playing=true;lastT=performance.now();spawn();return;}
+          if(Math.hypot(e.clientX-tx,e.clientY-ty)<=tr+10){
+            score++;best=Math.max(best,score);
+            pops.push({x:tx,y:ty,r:tr,a:1});
+            spawn();
+          }
+        });
+        function loop(now){
+          x.fillStyle='#090d18';x.fillRect(0,0,W,H);
+          if(playing){
+            const dt=(now-lastT)/1000;lastT=now;
+            timeLeft=Math.max(0,timeLeft-dt);
+            if(timeLeft<=0)playing=false;
+          }
+          for(let i=pops.length-1;i>=0;i--){
+            const p=pops[i];p.r+=3;p.a-=0.08;
+            if(p.a<=0){pops.splice(i,1);continue;}
+            x.strokeStyle='rgba(56,189,248,'+p.a+')';x.lineWidth=3;
+            x.beginPath();x.arc(p.x,p.y,p.r,0,Math.PI*2);x.stroke();
+          }
+          if(playing){
+            x.shadowBlur=18;x.shadowColor='#f43f5e';
+            x.fillStyle='#f43f5e';x.beginPath();x.arc(tx,ty,tr,0,Math.PI*2);x.fill();
+            x.shadowBlur=0;
+            x.fillStyle='#fff';x.beginPath();x.arc(tx,ty,tr*0.55,0,Math.PI*2);x.fill();
+            x.fillStyle='#f43f5e';x.beginPath();x.arc(tx,ty,tr*0.24,0,Math.PI*2);x.fill();
+          }
+          x.fillStyle='#fff';x.font='800 20px system-ui';x.textAlign='left';x.fillText('HITS '+score,16,36);
+          x.textAlign='right';x.fillStyle=timeLeft<4?'#f87171':'#38bdf8';x.fillText(timeLeft.toFixed(1)+'s',W-16,36);
+          if(!playing){
+            x.fillStyle='rgba(9,13,24,0.78)';x.fillRect(0,0,W,H);
+            x.textAlign='center';x.fillStyle='#f43f5e';x.font='800 32px system-ui';x.fillText(score?'TIME UP!':'TARGET BLITZ',W/2,H/2-18);
+            x.fillStyle='#fff';x.font='600 15px system-ui';
+            x.fillText(score?'Score: '+score+'  •  Best: '+best+'  •  Tap to Retry':'Pop as many targets as you can in 15s! Tap to Start',W/2,H/2+18);
+          }
+          requestAnimationFrame(loop);
+        }
+        requestAnimationFrame(loop);
+      <\/script></body></html>`
+    }
+  ];
+
+  let shortsFilter = 'all';
+  let shortsList = [];
+  let shortsObserver = null;
+  let activeShortIndex = 0;
+  const shortsFilesCache = new Map();
+  const builtinLikedSet = new Set();
+
+  function getMinigamesList() {
+    const comm = communityGames.filter(g => !!g.isMinigame);
+    if (shortsFilter === 'community') return comm;
+    if (shortsFilter === 'builtin') return BUILTIN_MINIGAMES.slice();
+    return [...comm, ...BUILTIN_MINIGAMES];
+  }
+
+  function pauseAllMinigames() {
+    document.querySelectorAll('#shortsFeed .short-slide').forEach(slide => {
+      const iframe = slide.querySelector('iframe');
+      const ph = slide.querySelector('.short-placeholder');
+      if (iframe && iframe.srcdoc) iframe.srcdoc = '';
+      if (ph) ph.classList.remove('hidden');
+    });
+  }
+
+  async function activateMinigameSlide(slide, item) {
+    if (!slide || !item) return;
+    const iframe = slide.querySelector('iframe');
+    const ph = slide.querySelector('.short-placeholder');
+    if (!iframe) return;
+    if (iframe.srcdoc) return; // already running
+    try {
+      if (item.builtin) {
+        iframe.srcdoc = item.html;
+        if (ph) ph.classList.add('hidden');
+      } else {
+        if (ph) {
+          ph.classList.remove('hidden');
+          const msg = ph.querySelector('.sp-msg');
+          if (msg) msg.textContent = 'Loading minigame...';
+        }
+        let files = shortsFilesCache.get(item.id);
+        if (!files) {
+          files = await fetchPublishedGameFiles(item.id);
+          shortsFilesCache.set(item.id, files);
+        }
+        // Check if this slide is still the active slide before mounting
+        if (parseInt(slide.dataset.sidx, 10) !== activeShortIndex) return;
+        iframe.srcdoc = buildRuntimeDocument(files);
+        if (ph) ph.classList.add('hidden');
+      }
+    } catch (e) {
+      if (ph) {
+        ph.classList.remove('hidden');
+        const msg = ph.querySelector('.sp-msg');
+        if (msg) msg.textContent = 'Could not load minigame: ' + e.message;
+      }
+    }
+  }
+
+  function scrollToShort(idx) {
+    const feed = document.getElementById('shortsFeed');
+    const slides = feed.querySelectorAll('.short-slide');
+    if (!slides.length) return;
+    const clamped = Math.max(0, Math.min(slides.length - 1, idx));
+    slides[clamped].scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function renderMinigamesFeed() {
+    const feed = document.getElementById('shortsFeed');
+    const counter = document.getElementById('shortsCounter');
+    if (shortsObserver) { shortsObserver.disconnect(); shortsObserver = null; }
+    feed.innerHTML = '';
+    shortsList = getMinigamesList();
+    activeShortIndex = 0;
+
+    if (!shortsList.length) {
+      counter.textContent = '0 / 0';
+      feed.innerHTML = `
+        <div class="short-slide">
+          <div style="text-align:center;max-width:340px;color:var(--text-dim);">
+            <div style="font-size:42px;margin-bottom:10px;">&#9889;</div>
+            <h3 style="color:var(--text);margin-bottom:6px;">No Community Minigames Yet</h3>
+            <p style="font-size:13px;margin-bottom:14px;">Be the first to post a quick 1-level minigame to the scrollable feed!</p>
+            <button class="btn btn-green" id="btnEmptyPostMini">&#9889; + Post Minigame</button>
+          </div>
+        </div>`;
+      const b = document.getElementById('btnEmptyPostMini');
+      if (b) b.onclick = () => openPostModal(null, { asMinigame: true });
+      return;
+    }
+
+    counter.textContent = `1 / ${shortsList.length}`;
+
+    shortsList.forEach((item, idx) => {
+      const slide = document.createElement('div');
+      slide.className = 'short-slide';
+      slide.dataset.sidx = String(idx);
+
+      const cat = getGameCategories(item)[0] || 'Arcade';
+      const info = getCategoryInfo(cat);
+      const avColor = item.authorColor || pickAvatarColor(item.authorName || 'P');
+      const isLiked = item.builtin
+        ? builtinLikedSet.has(item.id)
+        : (localStorage.getItem('af_vote_' + item.id) === 'like');
+      const likeNum = (item.likes || 0) + (item.builtin && isLiked ? 1 : 0);
+
+      slide.innerHTML = `
+        <div class="short-layout">
+          <div class="short-stage-shell">
+            <div class="short-frame-wrap">
+              <div class="short-placeholder">
+                <div class="sp-icon">${item.icon || info.icon}</div>
+                <div class="sp-msg" style="font-weight:700;color:var(--text);">${escapeHtml(item.title)}</div>
+                <div style="font-size:12px;">Scroll here to play</div>
+              </div>
+              <iframe sandbox="allow-scripts allow-same-origin allow-pointer-lock allow-modals allow-forms allow-popups allow-popups-to-escape-sandbox" allow="autoplay; fullscreen; gamepad; pointer-lock"></iframe>
+            </div>
+            <div class="short-meta-bar">
+              <div class="short-meta-text">
+                <div class="short-meta-title">${escapeHtml(item.title)}</div>
+                <div class="short-meta-sub">
+                  <span>${escapeHtml(item.authorName || 'Creator')}</span>
+                  <span>&bull;</span>
+                  <span class="card-badge" style="padding:1px 7px;font-size:10px;">${escapeHtml(cat)}</span>
+                  ${item.builtin ? '<span class="version-pill" style="font-size:10px;">Quick Play</span>' : ''}
+                </div>
+              </div>
+              <button class="btn btn-sm" data-s-restart title="Restart Level">&#8635;</button>
+            </div>
+          </div>
+
+          <div class="short-rail">
+            <button class="short-rail-btn" data-s-author title="${escapeHtml(item.authorName || 'Creator')}" style="background:${avColor};border:2px solid rgba(255,255,255,0.2);overflow:hidden;padding:0;">
+              ${item.authorAvatar ? `<img src="${item.authorAvatar}" alt="" style="width:100%;height:100%;object-fit:cover;" />` : `<span style="font-weight:800;font-size:15px;color:#fff;">${escapeHtml((item.authorName || 'P')[0].toUpperCase())}</span>`}
+            </button>
+
+            <button class="short-rail-btn ${isLiked ? 'liked' : ''}" data-s-like title="Like">&#128077;</button>
+            <span class="short-rail-label" data-s-likecnt>${likeNum}</span>
+
+            ${!item.builtin ? `
+              <button class="short-rail-btn" data-s-watch title="Comments & Full Page">&#128172;</button>
+              <span class="short-rail-label">${item.commentCount || 0}</span>
+              <button class="short-rail-btn" data-s-share title="Copy Link">&#128279;</button>
+            ` : ''}
+
+            <div class="short-nav-divider"></div>
+            <button class="short-rail-btn" data-s-prev title="Previous Minigame" ${idx === 0 ? 'disabled style="opacity:0.35;"' : ''}>&#9650;</button>
+            <button class="short-rail-btn" data-s-next title="Next Minigame" ${idx === shortsList.length - 1 ? 'disabled style="opacity:0.35;"' : ''}>&#9660;</button>
+          </div>
+        </div>
+      `;
+
+      // Restart button
+      slide.querySelector('[data-s-restart]').onclick = () => {
+        const ifr = slide.querySelector('iframe');
+        if (ifr) {
+          const prev = ifr.srcdoc;
+          ifr.srcdoc = '';
+          setTimeout(() => {
+            if (prev) ifr.srcdoc = prev;
+            else activateMinigameSlide(slide, item);
+          }, 30);
+        }
+      };
+
+      // Author button
+      slide.querySelector('[data-s-author]').onclick = () => {
+        if (!item.builtin && item.authorId) switchTab('channel', item.authorId);
+        else showToast('Built-in PlayWave Quick Play Minigame');
+      };
+
+      // Like button
+      const likeBtn = slide.querySelector('[data-s-like]');
+      const likeLbl = slide.querySelector('[data-s-likecnt]');
+      likeBtn.onclick = async () => {
+        if (item.builtin) {
+          if (builtinLikedSet.has(item.id)) builtinLikedSet.delete(item.id);
+          else builtinLikedSet.add(item.id);
+          const on = builtinLikedSet.has(item.id);
+          likeBtn.classList.toggle('liked', on);
+          likeLbl.textContent = (item.likes || 0) + (on ? 1 : 0);
+        } else {
+          const key = 'af_vote_' + item.id;
+          const cur = localStorage.getItem(key);
+          const delta = cur === 'like' ? -1 : 1;
+          if (cur === 'like') localStorage.removeItem(key);
+          else localStorage.setItem(key, 'like');
+          item.likes = Math.max(0, (item.likes || 0) + delta);
+          likeBtn.classList.toggle('liked', delta > 0);
+          likeLbl.textContent = item.likes;
+          if (fbDb) {
+            fbDb.collection('games').doc(item.id).update({
+              likes: firebase.firestore.FieldValue.increment(delta)
+            }).catch(() => {});
+          }
+        }
+      };
+
+      // Watch/Comments & Share buttons (community minigames)
+      const watchBtn = slide.querySelector('[data-s-watch]');
+      if (watchBtn) {
+        watchBtn.onclick = () => {
+          pauseAllMinigames();
+          openWatchGame(item.id);
+        };
+      }
+      const shareBtn = slide.querySelector('[data-s-share]');
+      if (shareBtn) {
+        shareBtn.onclick = () => {
+          const url = `${location.origin}${location.pathname}?play=${encodeURIComponent(item.id)}`;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(() => showToast('Minigame link copied!')).catch(() => prompt('Copy link:', url));
+          } else prompt('Copy link:', url);
+        };
+      }
+
+      // Up/Down scroll buttons
+      slide.querySelector('[data-s-prev]').onclick = () => scrollToShort(idx - 1);
+      slide.querySelector('[data-s-next]').onclick = () => scrollToShort(idx + 1);
+
+      feed.appendChild(slide);
+    });
+
+    shortsObserver = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        const slide = entry.target;
+        const idx = parseInt(slide.dataset.sidx, 10);
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.55) {
+          activeShortIndex = idx;
+          counter.textContent = `${idx + 1} / ${shortsList.length}`;
+          // Unload other slides, activate current slide
+          document.querySelectorAll('#shortsFeed .short-slide').forEach(other => {
+            if (other !== slide) {
+              const ifr = other.querySelector('iframe');
+              const ph = other.querySelector('.short-placeholder');
+              if (ifr && ifr.srcdoc) ifr.srcdoc = '';
+              if (ph) ph.classList.remove('hidden');
+            }
+          });
+          activateMinigameSlide(slide, shortsList[idx]);
+        }
+      });
+    }, { root: feed, threshold: [0.55] });
+
+    feed.querySelectorAll('.short-slide').forEach(s => shortsObserver.observe(s));
+    // Immediately start first slide
+    const firstSlide = feed.querySelector('.short-slide');
+    if (firstSlide && shortsList[0]) activateMinigameSlide(firstSlide, shortsList[0]);
+  }
+
+  async function openMinigamesTab() {
+    if (fbDb && !communityGames.length) {
+      try {
+        const snap = await fbDb.collection('games').orderBy('createdAt', 'desc').limit(80).get();
+        communityGames = [];
+        snap.forEach(doc => communityGames.push({ id: doc.id, ...doc.data() }));
+      } catch (e) {}
+    }
+    renderMinigamesFeed();
+  }
+
+  document.querySelectorAll('#shortsFilterBar .chip').forEach(ch => {
+    ch.onclick = () => {
+      shortsFilter = ch.dataset.sfilter;
+      document.querySelectorAll('#shortsFilterBar .chip').forEach(x => x.classList.toggle('active', x === ch));
+      renderMinigamesFeed();
+    };
+  });
+  document.getElementById('btnPostMinigame').onclick = () => openPostModal(null, { asMinigame: true });
 
   // Color Theme Switcher
   const THEME_KEY = 'arcadeforge_theme_v1';

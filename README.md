@@ -1,6 +1,6 @@
-# GameStream
+# PlayWave
 
-**GameStream** is a zero-build, single-file, in-browser **Web Game Platform & Studio**—like YouTube for HTML5 games, powered by Cloud Firestore (no sign-in required).
+**PlayWave** is a zero-build, single-file, in-browser **Web Game Platform & Studio**—like YouTube for HTML5 games, powered by Cloud Firestore (no sign-in required).
 
 ## Features
 
