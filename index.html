@@ -2506,40 +2506,21 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
   }
 
   async function restoreChannelByInput(inputStr) {
-    const q = String(inputStr || '').trim();
-    if (!q || !fbDb) return false;
+    const channelId = String(inputStr || '').trim();
+    if (!channelId || !fbDb) return false;
     try {
-      let docSnap = await fbDb.collection('users').doc(q).get();
-      if (!docSnap.exists) {
-        const byName = await fbDb.collection('users').where('username', '==', q).limit(1).get();
-        if (!byName.empty) docSnap = byName.docs[0];
-      }
-      let recoveredUid = docSnap.exists ? docSnap.id : null;
-      let d = docSnap.exists ? docSnap.data() : null;
-      if (!recoveredUid) {
-        const gSnap = await fbDb.collection('games').where('authorName', '==', q).limit(1).get();
-        if (!gSnap.empty) {
-          const gd = gSnap.docs[0].data();
-          recoveredUid = gd.authorId;
-          d = {
-            username: gd.authorName || q,
-            bio: '',
-            avatarColor: gd.authorColor || pickAvatarColor(gd.authorName || q),
-            avatarImage: gd.authorAvatar || '',
-            bannerImage: ''
-          };
-        }
-      }
-      if (!recoveredUid) return false;
-
+      const docSnap = await fbDb.collection('users').doc(channelId).get();
+      if (!docSnap.exists) return false;
+      const d = docSnap.data() || {};
+      const uname = d.username || 'Player';
       currentProfile = {
-        uid: recoveredUid,
-        username: (d && d.username) || q,
-        bio: (d && d.bio) || '',
-        avatarColor: (d && d.avatarColor) || pickAvatarColor((d && d.username) || q),
-        avatarImage: (d && d.avatarImage) || '',
-        bannerImage: (d && d.bannerImage) || '',
-        createdAt: (d && d.createdAt) || Date.now()
+        uid: docSnap.id,
+        username: uname,
+        bio: d.bio || '',
+        avatarColor: d.avatarColor || pickAvatarColor(uname),
+        avatarImage: d.avatarImage || '',
+        bannerImage: d.bannerImage || '',
+        createdAt: d.createdAt || Date.now()
       };
       saveLocalProfile();
       updateProfileUI();
@@ -3605,11 +3586,11 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
           showToast('Bio updated');
         };
         document.getElementById('btnSwitchChannel').onclick = async () => {
-          const val = prompt('Enter your old Channel Name or Channel ID to recover it:');
+          const val = prompt('Enter your Channel ID to recover your channel:');
           if (!val || !val.trim()) return;
-          showToast('Searching for channel...');
+          showToast('Looking up Channel ID...');
           const ok = await restoreChannelByInput(val.trim());
-          if (!ok) return showToast('Could not find a channel matching that name or ID');
+          if (!ok) return showToast('No channel found with that Channel ID');
           showToast(`Switched to "${currentProfile.username}"`);
           loadChannelPage(currentProfile.uid);
         };
