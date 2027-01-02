@@ -2505,6 +2505,51 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
     return currentProfile;
   }
 
+  async function restoreChannelByInput(inputStr) {
+    const q = String(inputStr || '').trim();
+    if (!q || !fbDb) return false;
+    try {
+      let docSnap = await fbDb.collection('users').doc(q).get();
+      if (!docSnap.exists) {
+        const byName = await fbDb.collection('users').where('username', '==', q).limit(1).get();
+        if (!byName.empty) docSnap = byName.docs[0];
+      }
+      let recoveredUid = docSnap.exists ? docSnap.id : null;
+      let d = docSnap.exists ? docSnap.data() : null;
+      if (!recoveredUid) {
+        const gSnap = await fbDb.collection('games').where('authorName', '==', q).limit(1).get();
+        if (!gSnap.empty) {
+          const gd = gSnap.docs[0].data();
+          recoveredUid = gd.authorId;
+          d = {
+            username: gd.authorName || q,
+            bio: '',
+            avatarColor: gd.authorColor || pickAvatarColor(gd.authorName || q),
+            avatarImage: gd.authorAvatar || '',
+            bannerImage: ''
+          };
+        }
+      }
+      if (!recoveredUid) return false;
+
+      currentProfile = {
+        uid: recoveredUid,
+        username: (d && d.username) || q,
+        bio: (d && d.bio) || '',
+        avatarColor: (d && d.avatarColor) || pickAvatarColor((d && d.username) || q),
+        avatarImage: (d && d.avatarImage) || '',
+        bannerImage: (d && d.bannerImage) || '',
+        createdAt: (d && d.createdAt) || Date.now()
+      };
+      saveLocalProfile();
+      updateProfileUI();
+      await loadMySubscriptions();
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function saveLocalProfile() {
     try { localStorage.setItem(PROFILE_KEY, JSON.stringify(currentProfile)); } catch (e) {}
   }
@@ -3467,7 +3512,10 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
               : `<div class="avatar avatar-lg" style="background:${avColor}">${avatarInnerHtml(prof.username || 'C', heroImg)}</div>`
             }
             <div>
-              <h2>${escapeHtml(prof.username || 'Creator')}</h2>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <h2>${escapeHtml(prof.username || 'Creator')}</h2>
+                ${isMe ? `<span style="font-family:var(--font-mono);font-size:11px;color:var(--text-dim);background:var(--bg-elev);border:1px solid var(--border);padding:2px 8px;border-radius:999px;" title="Your Channel ID">ID: ${escapeHtml(currentProfile.uid)}</span>` : ''}
+              </div>
               <div class="channel-hero-stats">
                 ${prof.subscriberCount || 0} subscriber${(prof.subscriberCount || 0) === 1 ? '' : 's'} &bull;
                 ${channelGames.length} game${channelGames.length === 1 ? '' : 's'} &bull;
@@ -3478,7 +3526,7 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             ${isMe
-              ? `<label class="btn" for="inputChannelAvatar">Change Image</label><input type="file" id="inputChannelAvatar" accept="image/*" class="sr-file-input" /><button class="btn" id="btnEditChannelName">Rename Channel</button><button class="btn" id="btnEditChannelBio">Edit Bio</button><button class="btn btn-green" id="btnChannelPost">+ Post Game</button>`
+              ? `<label class="btn" for="inputChannelAvatar">Change Image</label><input type="file" id="inputChannelAvatar" accept="image/*" class="sr-file-input" /><button class="btn" id="btnEditChannelName">Rename Channel</button><button class="btn" id="btnEditChannelBio">Edit Bio</button><button class="btn" id="btnSwitchChannel">Recover Channel</button><button class="btn btn-green" id="btnChannelPost">+ Post Game</button>`
               : `<button class="btn btn-sub ${isSub ? 'subscribed' : ''}" id="btnChannelSub">${isSub ? 'Subscribed' : 'Subscribe'}</button>`
             }
           </div>
@@ -3555,6 +3603,15 @@ document.getElementById('f').srcdoc=html.includes('<head>')?html.replace('<head>
           await syncProfileToFirestore();
           loadChannelPage(uidToLoad);
           showToast('Bio updated');
+        };
+        document.getElementById('btnSwitchChannel').onclick = async () => {
+          const val = prompt('Enter your old Channel Name or Channel ID to recover it:');
+          if (!val || !val.trim()) return;
+          showToast('Searching for channel...');
+          const ok = await restoreChannelByInput(val.trim());
+          if (!ok) return showToast('Could not find a channel matching that name or ID');
+          showToast(`Switched to "${currentProfile.username}"`);
+          loadChannelPage(currentProfile.uid);
         };
         document.getElementById('btnChannelPost').onclick = () => openPostModal();
       } else {
